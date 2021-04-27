@@ -13,5 +13,11 @@ libsdmutils_la_CFLAGS += -DTRUSTED_VM
 libsdmutils_la_CPPFLAGS = $(AM_CPPFLAGS)
 libsdmutils_la_CPPFLAGS += -DTRUSTED_VM
 libsdmutils_la_CPPFLAGS += -I$(WORKSPACE)/vendor/qcom/opensource/commonsys-intf/display/include
+libsdmutils_la_CPPFLAGS += -I../../include
+libsdmutils_la_CPPFLAGS += -I../../../libdebug
+libsdmutils_la_CPPFLAGS += -I../../../include
 libsdmutils_la_LIBADD = ../../../libdebug/libdisplaydebug.la
 libsdmutils_la_LDFLAGS = -shared -avoid-version
+
+pkgconfigdir = $(libdir)/pkgconfig
+pkgconfig_DATA = libsdmutils.pc
