@@ -37,8 +37,8 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include "display_color_processing.h"
-#include "color_metadata.h"
+#include <display_color_processing.h>
+#include <color_metadata.h>
 
 namespace snapdragoncolor {
 

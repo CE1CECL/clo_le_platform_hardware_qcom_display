@@ -58,6 +58,7 @@ using sde_drm::kFeatureDgmGc;
 using sde_drm::kFeatureVigIgc;
 using sde_drm::kFeatureVigGamut;
 using sde_drm::kFeatureCWBDither;
+using sde_drm::kFeatureDimmingBlLut;
 
 namespace sdm {
 
