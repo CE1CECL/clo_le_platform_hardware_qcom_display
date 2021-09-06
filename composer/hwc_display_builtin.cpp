@@ -371,44 +371,6 @@ HWC2::Error HWCDisplayBuiltIn::CommitStitchLayers() {
   return HWC2::Error::None;
 }
 
-void HWCDisplayBuiltIn::CacheAvrStatus() {
-  QSyncMode qsync_mode = kQSyncModeNone;
-
-  DisplayError error = display_intf_->GetQSyncMode(&qsync_mode);
-  if (error != kErrorNone) {
-    return;
-  }
-
-  bool qsync_enabled = (qsync_mode != kQSyncModeNone);
-  if (qsync_enabled_ != qsync_enabled) {
-    qsync_reconfigured_ = true;
-    qsync_enabled_ = qsync_enabled;
-  } else {
-    qsync_reconfigured_ = false;
-  }
-}
-
-bool HWCDisplayBuiltIn::IsQsyncCallbackNeeded(bool *qsync_enabled, int32_t *refresh_rate,
-                           int32_t *qsync_refresh_rate) {
-  if (!qsync_reconfigured_) {
-    return false;
-  }
-
-  bool vsync_source = (callbacks_->GetVsyncSource() == id_);
-  // Qsync callback not needed if this display is not the source of vsync
-  if (!vsync_source) {
-    return false;
-  }
-
-  *qsync_enabled = qsync_enabled_;
-  uint32_t current_rate = 0;
-  display_intf_->GetRefreshRate(&current_rate);
-  *refresh_rate = INT32(current_rate);
-  *qsync_refresh_rate = qsync_fps_;
-
-  return true;
-}
-
 HWC2::Error HWCDisplayBuiltIn::SetPowerMode(HWC2::PowerMode mode, bool teardown) {
   auto status = HWCDisplay::SetPowerMode(mode, teardown);
   if (status != HWC2::Error::None) {
@@ -438,7 +400,6 @@ HWC2::Error HWCDisplayBuiltIn::Present(shared_ptr<Fence> *out_retire_fence) {
   if (display_paused_ ) {
     return status;
   } else {
-    CacheAvrStatus();
     DisplayConfigFixedInfo fixed_info = {};
     display_intf_->GetConfig(&fixed_info);
 
@@ -814,6 +775,7 @@ void HWCDisplayBuiltIn::HandleFrameCapture() {
 
 int HWCDisplayBuiltIn::ValidateFrameCaptureConfig(const BufferInfo &output_buffer_info,
                                                   const CwbTapPoint &cwb_tappoint) {
+  DTRACE_SCOPED();
   if (cwb_tappoint < CwbTapPoint::kLmTapPoint || cwb_tappoint > CwbTapPoint::kDemuraTapPoint) {
     DLOGE("Invalid CWB tappoint passed by client ");
     return -1;
@@ -1169,6 +1131,7 @@ HWC2::Error HWCDisplayBuiltIn::UpdatePowerMode(HWC2::PowerMode mode) {
 HWC2::Error HWCDisplayBuiltIn::SetClientTarget(buffer_handle_t target,
                                                shared_ptr<Fence> acquire_fence,
                                                int32_t dataspace, hwc_region_t damage) {
+  DTRACE_SCOPED();
   HWC2::Error error = HWCDisplay::SetClientTarget(target, acquire_fence, dataspace, damage);
   if (error != HWC2::Error::None) {
     return error;
@@ -1293,6 +1256,7 @@ bool HWCDisplayBuiltIn::InitLayerStitch() {
 
 bool HWCDisplayBuiltIn::AllocateStitchBuffer() {
   // Buffer dimensions: FB width * (1.5 * height)
+  DTRACE_SCOPED();
 
   DisplayError error = display_intf_->GetFrameBufferConfig(&fb_config_);
   if (error != kErrorNone) {
@@ -1383,12 +1347,30 @@ void HWCDisplayBuiltIn::SetCpuPerfHintLargeCompCycle() {
     return;
   }
 
+  if (current_refresh_rate_ < 120) {
+    return;
+  }
+
+  // Send hints when the device is in multi-display or when a skip layer is present.
+  if (layer_stack_.flags.skip_present || is_multi_display_) {
+    DLOGV_IF(kTagResources, "Found skip_layer:%d or is_multidisplay:%d. Set perf hint for large "
+             "comp cycle", layer_stack_.flags.skip_present, is_multi_display_);
+    int hwc_tid = gettid();
+    cpu_hint_->ReqHintsOffload(kPerfHintLargeCompCycle, hwc_tid);
+    return;
+  }
+
   int gpu_layer_count = 0;
   for (auto hwc_layer : layer_set_) {
     Layer *layer = hwc_layer->GetSDMLayer();
     if (layer->composition == kCompositionGPU) {
       gpu_layer_count++;
     }
+  }
+
+  // Return immediately if full MDP comp is in use
+  if (!gpu_layer_count) {
+    return;
   }
 
   auto it = mixed_mode_threshold_.find(current_refresh_rate_);
@@ -1404,14 +1386,15 @@ void HWCDisplayBuiltIn::SetCpuPerfHintLargeCompCycle() {
     return;
   }
 
-  if (gpu_layer_count) {
-    DLOGV_IF(kTagResources, "Set perf hint for large comp cycle");
-    int hwc_tid = gettid();
-    cpu_hint_->ReqHintsOffload(kPerfHintLargeCompCycle, hwc_tid);
-  }
+  // Send hints when the number of GPU layers reaches the threshold for the current refresh rate.
+  DLOGV_IF(kTagResources, "Reached max GPU layers for %dfps. Set perf hint for large comp cycle",
+           current_refresh_rate_);
+  int hwc_tid = gettid();
+  cpu_hint_->ReqHintsOffload(kPerfHintLargeCompCycle, hwc_tid);
 }
 
 HWC2::Error HWCDisplayBuiltIn::PostCommitLayerStack(shared_ptr<Fence> *out_retire_fence) {
+  DTRACE_SCOPED();
   // Block on output buffer fence.
   if (layer_stack_.output_buffer != nullptr) {
     auto &fence = layer_stack_.output_buffer->release_fence;
@@ -1501,7 +1484,6 @@ HWC2::Error HWCDisplayBuiltIn::CommitOrPrepare(bool validate_only,
   auto status = HWCDisplay::CommitOrPrepare(validate_only, out_retire_fence, out_num_types,
                                             out_num_requests, needs_commit);
   SetCpuPerfHintLargeCompCycle();
-
   return status;
 }
 
@@ -1509,16 +1491,28 @@ void HWCDisplayBuiltIn::LoadMixedModePerfHintThreshold() {
   // For mixed mode composition, if perf hint for large composition cycles is enabled and if the
   // use case meets the threshold, SF and HWC will be running on the gold CPU cores.
 
-  // For 180 fps, 10 layers should fall back to GPU
-  mixed_mode_threshold_.insert(std::make_pair<int32_t, int32_t>(180, 10));
+  // For 120 fps, 8 layers should fall back to GPU
+  mixed_mode_threshold_.insert(std::make_pair<int32_t, int32_t>(120, 8));
 
-  // For 240 fps, 6 layers should fall back to GPU
-  mixed_mode_threshold_.insert(std::make_pair<int32_t, int32_t>(240, 6));
+  // For 144 fps, 6 layers should fall back to GPU
+  mixed_mode_threshold_.insert(std::make_pair<int32_t, int32_t>(144, 6));
+
+  // TODO(user): Profile performance on 180 and 240 Hz without maxing out the CPU cores
+  // For 180 fps, 8 layers should fall back to GPU
+  mixed_mode_threshold_.insert(std::make_pair<int32_t, int32_t>(180, 8));
+
+  // For 240 fps, 4 layers should fall back to GPU
+  mixed_mode_threshold_.insert(std::make_pair<int32_t, int32_t>(240, 4));
 }
 
 HWC2::Error HWCDisplayBuiltIn::SetAlternateDisplayConfig(bool set) {
   hwc2_config_t alt_config = 0;
   DisplayError error = kErrorNone;
+
+  // return early if non-DSC mode is already set
+  if (set && alternate_config_ != -1) {
+    return HWC2::Error::None;
+  }
 
   if (!set && alternate_config_ == -1) {
     return HWC2::Error::None;

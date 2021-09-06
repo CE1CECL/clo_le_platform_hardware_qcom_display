@@ -221,6 +221,11 @@ DisplayError DisplayBuiltIn::PrePrepare(LayerStack *layer_stack) {
     return error;
   }
 
+  // Do not skip validate if needs update PP features.
+  if (color_mgr_) {
+    needs_validate_ |= color_mgr_->IsValidateNeeded();
+  }
+
   error = DisplayBase::PrePrepare(layer_stack);
   if (error == kErrorNone) {
     return kErrorNone;
@@ -272,8 +277,10 @@ DisplayError DisplayBuiltIn::Prepare(LayerStack *layer_stack) {
     return kErrorNone;
   }
 
+  DTRACE_BEGIN("Reset DispLayerStack");
   // Clean display layer stack for reuse.
   disp_layer_stack_ = DispLayerStack();
+  DTRACE_END();
 
   error = HandleSPR();
   if (error != kErrorNone) {
@@ -569,6 +576,7 @@ void DisplayBuiltIn::PreCommit(LayerStack *layer_stack) {
 }
 
 DisplayError DisplayBuiltIn::SetUpCommit(LayerStack *layer_stack) {
+  DTRACE_SCOPED();
   last_panel_mode_ = hw_panel_info_.mode;
   PreCommit(layer_stack);
 
@@ -576,6 +584,7 @@ DisplayError DisplayBuiltIn::SetUpCommit(LayerStack *layer_stack) {
 }
 
 DisplayError DisplayBuiltIn::CommitLocked(LayerStack *layer_stack) {
+  DTRACE_SCOPED();
   last_panel_mode_ = hw_panel_info_.mode;
   PreCommit(layer_stack);
 
@@ -662,6 +671,19 @@ void DisplayBuiltIn::HandleQsyncPostCommit() {
   if (notify_idle) {
     event_handler_->HandleEvent(kPostIdleTimeout);
   }
+
+  bool qsync_enabled = (qsync_mode_ != kQSyncModeNone);
+  if (qsync_enabled == qsync_enabled_) {
+    return;
+  }
+
+  QsyncEventData event_data;
+  event_data.enabled = qsync_enabled;
+  event_data.refresh_rate = display_attributes_.fps;
+  hw_intf_->GetQsyncFps(&event_data.qsync_refresh_rate);
+  event_handler_->HandleQsyncState(event_data);
+
+  qsync_enabled_ = qsync_enabled;
 }
 
 void DisplayBuiltIn::UpdateDisplayModeParams() {
@@ -809,6 +831,7 @@ DisplayError DisplayBuiltIn::SetPanelBrightness(float brightness) {
   DisplayError err = hw_intf_->SetPanelBrightness(level);
   if (err == kErrorNone) {
     level_remainder_ = level_remainder;
+    pending_brightness_ = false;
     DLOGI_IF(kTagDisplay, "Setting brightness to level %d (%f percent)", level,
              brightness * 100);
   } else if (err == kErrorDeferred) {
@@ -1402,6 +1425,8 @@ std::string DisplayBuiltIn::Dump() {
     os << "\nPartial FB ROI(LTRB):(" << INT(fb_roi.left) << " " << INT(fb_roi.top) << " " <<
       INT(fb_roi.right) << " " << INT(fb_roi.bottom) << ")";
   }
+
+  AppendRCMaskData(os);
 
   const char *header  = "\n| Idx |   Comp Type   |   Split   | Pipe |    W x H    |          Format          |  Src Rect (L T R B) |  Dst Rect (L T R B) |  Z | Pipe Flags | Deci(HxV) | CS | Rng | Tr |";  //NOLINT
   const char *newline = "\n|-----|---------------|-----------|------|-------------|--------------------------|---------------------|---------------------|----|------------|-----------|----|-----|----|";  //NOLINT
@@ -2017,7 +2042,7 @@ DisplayError DisplayBuiltIn::ReconfigureDisplay() {
   if (enable_dpps_dyn_fps_) {
     uint32_t dpps_fps = display_attributes_.fps;
     DppsNotifyPayload dpps_payload = {};
-    dpps_payload.is_primary = IsPrimaryDisplay();
+    dpps_payload.is_primary = IsPrimaryDisplayLocked();
     dpps_payload.payload = &dpps_fps;
     dpps_payload.payload_size = sizeof(dpps_fps);
     dpps_info_.DppsNotifyOps(kDppsUpdateFpsEvent, &dpps_payload, sizeof(dpps_payload));
@@ -2076,10 +2101,14 @@ DisplayError DisplayBuiltIn::GetConfig(DisplayConfigFixedInfo *fixed_info) {
 
   HWResourceInfo hw_resource_info = HWResourceInfo();
   hw_info_intf_->GetHWResourceInfo(&hw_resource_info);
+  bool hdr_plus_supported = false;
+
+  // Checking library support for HDR10+
+  comp_manager_->GetHDR10PlusCapability(&hdr_plus_supported);
 
   fixed_info->hdr_supported = hw_resource_info.has_hdr;
   // Built-in displays always support HDR10+ when the target supports HDR
-  fixed_info->hdr_plus_supported = hw_resource_info.has_hdr;
+  fixed_info->hdr_plus_supported = hw_resource_info.has_hdr && hdr_plus_supported;
   // Populate luminance values only if hdr will be supported on that display
   fixed_info->max_luminance = fixed_info->hdr_supported ? hw_panel_info_.peak_luminance: 0;
   fixed_info->average_luminance = fixed_info->hdr_supported ? hw_panel_info_.average_luminance : 0;
@@ -2162,12 +2191,7 @@ void DisplayBuiltIn::HandlePowerEvent() {
 
 DisplayError DisplayBuiltIn::GetQsyncFps(uint32_t *qsync_fps) {
   ClientLock lock(disp_mutex_);
-  if (hw_panel_info_.qsync_fps) {
-    *qsync_fps = hw_panel_info_.qsync_fps;
-    return kErrorNone;
-  }
-
-  return kErrorNotSupported;
+  return hw_intf_->GetQsyncFps(qsync_fps);
 }
 
 DisplayError DisplayBuiltIn::SetAlternateDisplayConfig(uint32_t *alt_config) {
@@ -2179,6 +2203,7 @@ DisplayError DisplayBuiltIn::SetAlternateDisplayConfig(uint32_t *alt_config) {
 
   if (error == kErrorNone) {
     ReconfigureDisplay();
+    validated_ = false;
   }
 
   return error;

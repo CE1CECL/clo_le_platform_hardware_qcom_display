@@ -655,6 +655,7 @@ DisplayError HWPeripheralDRM::SetFrameTrigger(FrameTriggerMode mode) {
 }
 
 DisplayError HWPeripheralDRM::SetPanelBrightness(int level) {
+  DTRACE_SCOPED();
   if (pending_power_state_ != kPowerStateNone) {
     DLOGI("Power state %d pending!! Skip for now", pending_power_state_);
     return kErrorDeferred;
@@ -692,6 +693,7 @@ DisplayError HWPeripheralDRM::SetPanelBrightness(int level) {
 }
 
 DisplayError HWPeripheralDRM::GetPanelBrightness(int *level) {
+  DTRACE_SCOPED();
   char value[kMaxStringLength] = {0};
 
   if (!level) {
@@ -725,6 +727,7 @@ DisplayError HWPeripheralDRM::GetPanelBrightness(int *level) {
 }
 
 void HWPeripheralDRM::GetHWPanelMaxBrightness() {
+  DTRACE_SCOPED();
   char value[kMaxStringLength] = {0};
   hw_panel_info_.panel_max_brightness = 255.0f;
 
@@ -949,6 +952,16 @@ DisplayError HWPeripheralDRM::SetAlternateDisplayConfig(uint32_t *alt_config) {
         }
       }
     }
+  }
+
+  return kErrorNotSupported;
+}
+
+DisplayError HWPeripheralDRM::GetQsyncFps(uint32_t *qsync_fps) {
+  uint32_t qsync_min_fps = connector_info_.modes[current_mode_index_].qsync_min_fps;
+  if (qsync_min_fps > 0) {
+    *qsync_fps = qsync_min_fps;
+    return kErrorNone;
   }
 
   return kErrorNotSupported;

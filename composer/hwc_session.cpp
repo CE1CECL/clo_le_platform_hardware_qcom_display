@@ -195,6 +195,9 @@ int HWCSession::Init() {
   DLOGI("disable_hotplug_bwcheck_: %d", disable_hotplug_bwcheck_);
   HWCDebugHandler::Get()->GetProperty(DISABLE_MASK_LAYER_HINT, &disable_mask_layer_hint_);
   DLOGI("disable_mask_layer_hint_: %d", disable_mask_layer_hint_);
+  HWCDebugHandler::Get()->GetProperty(ENABLE_PRIMARY_RECONFIG_REQUEST,
+                                      &enable_primary_reconfig_req_);
+  DLOGI("enable_primary_reconfig_req_: %d", enable_primary_reconfig_req_);
 
   if (!null_display_mode_) {
     g_hwc_uevent_.Register(this);
@@ -519,19 +522,6 @@ int32_t HWCSession::DestroyVirtualDisplay(hwc2_display_t display) {
     return HWC2_ERROR_BAD_DISPLAY;
   }
 
-  hwc2_display_t active_builtin_disp_id = GetActiveBuiltinDisplay();
-
-  if (active_builtin_disp_id < HWCCallbacks::kNumDisplays) {
-    Locker::ScopeLock lock_a(locker_[active_builtin_disp_id]);
-    std::bitset<kSecureMax> secure_sessions = 0;
-    hwc_display_[active_builtin_disp_id]->GetActiveSecureSession(&secure_sessions);
-    if (secure_sessions.any()) {
-      DLOGW("Secure session is active, defer destruction of virtual display id:%" PRIu64, display);
-      destroy_virtual_disp_pending_ = true;
-      return HWC2_ERROR_NONE;
-    }
-  }
-
   for (auto &map_info : map_info_virtual_) {
     if (map_info.client_id == display) {
       DLOGI("Destroying virtual display id:%" PRIu64, display);
@@ -753,18 +743,14 @@ int32_t HWCSession::GetReleaseFences(hwc2_display_t display, uint32_t *out_num_e
                              out_fences);
 }
 
-void HWCSession::PerformQsyncCallback(hwc2_display_t display) {
+void HWCSession::PerformQsyncCallback(hwc2_display_t display, bool qsync_enabled,
+                                      uint32_t refresh_rate, uint32_t qsync_refresh_rate) {
   std::shared_ptr<DisplayConfig::ConfigCallback> callback = qsync_callback_.lock();
   if (!callback) {
     return;
   }
 
-  bool qsync_enabled = 0;
-  int32_t refresh_rate = 0, qsync_refresh_rate = 0;
-  if (hwc_display_[display]->IsQsyncCallbackNeeded(&qsync_enabled,
-      &refresh_rate, &qsync_refresh_rate)) {
-    callback->NotifyQsyncChange(qsync_enabled, refresh_rate, qsync_refresh_rate);
-  }
+  callback->NotifyQsyncChange(qsync_enabled, refresh_rate, qsync_refresh_rate);
 }
 
 void HWCSession::PerformIdleStatusCallback(hwc2_display_t display) {
@@ -844,7 +830,6 @@ void HWCSession::PostCommitLocked(hwc2_display_t display, shared_ptr<Fence> &ret
     hwc_display_[display]->SetPendingRefresh();
     callbacks_.ResetRefresh(display);
   }
-  PerformQsyncCallback(display);
   PerformIdleStatusCallback(display);
 
   if (clients_waiting_for_commit_[display].any()) {
@@ -974,6 +959,7 @@ int32_t HWCSession::SetActiveConfig(hwc2_display_t display, hwc2_config_t config
 int32_t HWCSession::SetClientTarget(hwc2_display_t display, buffer_handle_t target,
                                     const shared_ptr<Fence> acquire_fence, int32_t dataspace,
                                     hwc_region_t damage) {
+  DTRACE_SCOPED();
   return CallDisplayFunction(display, &HWCDisplay::SetClientTarget, target, acquire_fence,
                              dataspace, damage);
 }
@@ -981,6 +967,7 @@ int32_t HWCSession::SetClientTarget(hwc2_display_t display, buffer_handle_t targ
 int32_t HWCSession::SetClientTarget_3_1(hwc2_display_t display, buffer_handle_t target,
                                         const shared_ptr<Fence> acquire_fence, int32_t dataspace,
                                         hwc_region_t damage) {
+  DTRACE_SCOPED();
   return CallDisplayFunction(display, &HWCDisplay::SetClientTarget_3_1, target, acquire_fence,
                              dataspace, damage);
 }
@@ -1146,16 +1133,20 @@ int32_t HWCSession::SetPowerMode(hwc2_display_t display, int32_t int_mode) {
   // When secure session going on primary, if power request comes on second built-in, cache it and
   // process once secure session ends.
   // Allow power off transition during secure session.
-  bool is_builtin = (hwc_display_[display]->GetDisplayClass() == DISPLAY_CLASS_BUILTIN);
-  bool is_power_off = (hwc_display_[display]->GetCurrentPowerMode() == HWC2::PowerMode::Off);
-  if (secure_session_active_ && is_builtin && is_power_off) {
-    if (GetActiveBuiltinDisplay() != HWCCallbacks::kNumDisplays) {
-      DLOGI("Secure session in progress, defer power state change");
-      hwc_display_[display]->SetPendingPowerMode(mode);
-      return HWC2_ERROR_NONE;
+  {
+    SCOPE_LOCK(locker_[display]);
+    if (hwc_display_[display]) {
+      bool is_builtin = (hwc_display_[display]->GetDisplayClass() == DISPLAY_CLASS_BUILTIN);
+      bool is_power_off = (hwc_display_[display]->GetCurrentPowerMode() == HWC2::PowerMode::Off);
+      if (secure_session_active_ && is_builtin && is_power_off) {
+        if (GetActiveBuiltinDisplay() != HWCCallbacks::kNumDisplays) {
+          DLOGI("Secure session in progress, defer power state change");
+          hwc_display_[display]->SetPendingPowerMode(mode);
+          return HWC2_ERROR_NONE;
+        }
+      }
     }
   }
-
   if (pending_power_mode_[display]) {
     DLOGW("Set power mode is not allowed during secure display session");
     return HWC2_ERROR_UNSUPPORTED;
@@ -1183,8 +1174,14 @@ int32_t HWCSession::SetPowerMode(hwc2_display_t display, int32_t int_mode) {
     }
   } else {
     Locker::ScopeLock lock_disp(locker_[display]);
-    // Update hwc state for now. Actual poweron will handled through DisplayConfig.
-    hwc_display_[display]->UpdatePowerMode(mode);
+    if (hwc_display_[display]) {
+      // Update hwc state for now. Actual poweron will handled through DisplayConfig.
+      hwc_display_[display]->UpdatePowerMode(mode);
+    }
+    else {
+      DLOGW("Display %d no longer available.", display);
+      return HWC2_ERROR_BAD_DISPLAY;
+    }
   }
   // Reset idle pc ref count on suspend, as we enable idle pc during suspend.
   if (mode == HWC2::PowerMode::Off) {
@@ -1298,6 +1295,7 @@ HWC2::Error HWCSession::CreateVirtualDisplayObj(uint32_t width, uint32_t height,
       *out_display_id = client_id;
       map_info.disp_type = kVirtual;
       map_info.sdm_id = display_id;
+      map_active_displays_.insert(std::make_pair(client_id, map_info.disp_type));
       break;
     }
   }
@@ -2641,6 +2639,8 @@ int HWCSession::CreatePrimaryDisplay() {
         if (!color_mgr_) {
           DLOGW("Failed to load HWCColorManager.");
         }
+
+        map_active_displays_.insert(std::make_pair(client_id, info.display_type));
       } else {
         DLOGE("Primary display creation has failed! status = %d", status);
         return status;
@@ -2735,6 +2735,8 @@ int HWCSession::HandleBuiltInDisplays() {
         map_info.disp_type = info.display_type;
         map_info.sdm_id = info.display_id;
         CreateDummyDisplay(client_id);
+
+        map_active_displays_.insert(std::make_pair(client_id, info.display_type));
       }
 
       DLOGI("Hotplugging builtin display, sdm id = %d, client id = %d", info.display_id,
@@ -2905,6 +2907,8 @@ int HWCSession::HandleConnectedDisplays(HWDisplaysInfo *hw_displays_info, bool d
 
         DLOGI("Created pluggable display successfully: sdm id = %d, client id = %d",
               info.display_id, UINT32(client_id));
+
+        map_active_displays_.insert(std::make_pair(client_id, map_info.disp_type));
         CreateDummyDisplay(client_id);
       }
 
@@ -2972,11 +2976,28 @@ int HWCSession::HandleDisconnectedDisplays(HWDisplaysInfo *hw_displays_info) {
     }
 
     if (disconnect) {
+      hwc2_display_t client_id = map_info.client_id;
+      bool is_valid_pluggable_display = false;
+      {
+        SCOPE_LOCK(locker_[client_id]);
+        auto &hwc_display = hwc_display_[client_id];
+        if (hwc_display) {
+          is_valid_pluggable_display = true;
+        }
+      }
       DestroyDisplay(&map_info);
-      hwc2_display_t active_builtin_id = GetActiveBuiltinDisplay();
-      if (active_builtin_id < HWCCallbacks::kNumDisplays) {
-        SCOPE_LOCK(locker_[active_builtin_id]);
-        hwc_display_[active_builtin_id]->SetAlternateDisplayConfig(false);
+      if (enable_primary_reconfig_req_ && is_valid_pluggable_display) {
+        hwc2_display_t active_builtin_id = GetActiveBuiltinDisplay();
+        if (active_builtin_id < HWCCallbacks::kNumDisplays) {
+          SCOPE_LOCK(locker_[active_builtin_id]);
+          hwc2_config_t current_config = 0, new_config = 0;
+          hwc_display_[active_builtin_id]->GetActiveConfig(&current_config);
+          hwc_display_[active_builtin_id]->SetAlternateDisplayConfig(false);
+          hwc_display_[active_builtin_id]->GetActiveConfig(&new_config);
+          if (new_config != current_config) {
+            NotifyDisplayAttributes(active_builtin_id, new_config);
+          }
+        }
       }
     }
   }
@@ -3030,6 +3051,8 @@ void HWCSession::DestroyPluggableDisplay(DisplayMapInfo *map_info) {
         hwc_display_dummy = nullptr;
       }
     }
+
+    map_active_displays_.erase(client_id);
     display_ready_.reset(UINT32(client_id));
     pending_power_mode_[client_id] = false;
     hwc_display = nullptr;
@@ -3070,6 +3093,8 @@ void HWCSession::DestroyNonPluggableDisplay(DisplayMapInfo *map_info) {
         hwc_display_dummy = nullptr;
       }
     }
+    map_active_displays_.erase(client_id);
+
     pending_power_mode_[client_id] = false;
     hwc_display = nullptr;
     display_ready_.reset(UINT32(client_id));
@@ -3135,6 +3160,7 @@ void HWCSession::DisplayPowerReset() {
 
 void HWCSession::HandleSecureSession() {
   std::bitset<kSecureMax> secure_sessions = 0;
+  hwc2_display_t client_id = HWCCallbacks::kNumDisplays;
   {
     // TODO(user): Revisit if supporting secure display on non-primary.
     hwc2_display_t active_builtin_disp_id = GetActiveBuiltinDisplay();
@@ -3157,6 +3183,18 @@ void HWCSession::HandleSecureSession() {
     return;
   }
 
+  // If there are any ongoing non-secure virtual displays, we need to destroy them.
+  bool is_active_virtual_display = false;
+  for (auto &map_info : map_info_virtual_) {
+    if (map_info.disp_type == kVirtual) {
+      is_active_virtual_display = true;
+      client_id = map_info.client_id;
+    }
+  }
+  if (is_active_virtual_display) {
+    auto error = DestroyVirtualDisplay(client_id);
+  }
+
   // If it is called during primary prepare/commit, we need to pause any ongoing commit on
   // external/virtual display.
   bool found_active_secure_display = false;
@@ -3164,13 +3202,14 @@ void HWCSession::HandleSecureSession() {
        display < HWCCallbacks::kNumRealDisplays; display++) {
     Locker::ScopeLock lock_d(locker_[display]);
     HWCDisplay *hwc_display = hwc_display_[display];
-    if (!hwc_display || hwc_display->GetDisplayClass() != DISPLAY_CLASS_BUILTIN) {
+    if (!hwc_display) {
       continue;
     }
 
     bool is_active_secure_display = false;
     // The first On/Doze/DozeSuspend built-in display is taken as the secure display.
     if (!found_active_secure_display &&
+        hwc_display->GetDisplayClass() == DISPLAY_CLASS_BUILTIN &&
         hwc_display->GetCurrentPowerMode() != HWC2::PowerMode::Off) {
       is_active_secure_display = true;
       found_active_secure_display = true;
@@ -3247,7 +3286,7 @@ void HWCSession::HandlePendingHotplug(hwc2_display_t disp_id,
                                       const shared_ptr<Fence> &retire_fence) {
   hwc2_display_t active_builtin_disp_id = GetActiveBuiltinDisplay();
   if (disp_id != active_builtin_disp_id ||
-      (kHotPlugNone == pending_hotplug_event_ && !destroy_virtual_disp_pending_)) {
+      (kHotPlugNone == pending_hotplug_event_)) {
     return;
   }
 
@@ -3261,17 +3300,9 @@ void HWCSession::HandlePendingHotplug(hwc2_display_t disp_id,
     return;
   }
 
-  if (destroy_virtual_disp_pending_ || kHotPlugEvent == pending_hotplug_event_) {
+  if (kHotPlugEvent == pending_hotplug_event_) {
     Fence::Wait(retire_fence);
 
-    // Destroy the pending virtual display if secure session not present.
-    if (destroy_virtual_disp_pending_) {
-      for (auto &map_info : map_info_virtual_) {
-        DestroyDisplay(&map_info);
-        destroy_virtual_disp_pending_ = false;
-        virtual_id_ = HWCCallbacks::kNumDisplays;
-      }
-    }
     // Handle connect/disconnect hotplugs if secure session is not present.
     hwc2_display_t virtual_display_idx = (hwc2_display_t)GetDisplayIndex(qdutils::DISPLAY_VIRTUAL);
     if (!hwc_display_[virtual_display_idx] && kHotPlugEvent == pending_hotplug_event_) {
@@ -3539,10 +3570,25 @@ hwc2_display_t HWCSession::GetActiveBuiltinDisplay() {
 int32_t HWCSession::SetDisplayBrightnessScale(const android::Parcel *input_parcel) {
   auto display = input_parcel->readInt32();
   auto level = input_parcel->readInt32();
-  if (level < 0 || level > kBrightnessScaleMax) {
+
+  if (level < 0) {
     DLOGE("Invalid backlight scale level %d", level);
     return -EINVAL;
   }
+
+  // DPPS DRE case
+  int32_t dre_case = 0;
+  if (input_parcel->dataPosition() != input_parcel->dataSize()) {
+    dre_case = input_parcel->readInt32();
+  }
+
+  // Non-Dre case to check max backlight scale
+  if (!dre_case && level > kBrightnessScaleMax) {
+    DLOGE("Invalid backlight scale level %d, max scale %d, dre_case %d",
+      level, kBrightnessScaleMax, dre_case);
+    return -EINVAL;
+  }
+
   auto bl_scale = level * kSvBlScaleMax / kBrightnessScaleMax;
   auto error = CallDisplayFunction(display, &HWCDisplay::SetBLScale, (uint32_t)bl_scale);
   if (INT32(error) == HWC2_ERROR_NONE) {
@@ -3582,17 +3628,27 @@ int HWCSession::WaitForResources(bool wait_for_resources, hwc2_display_t active_
 
   if (wait_for_resources) {
     bool res_wait = true;
-    // todo (user): move this logic to wait for MDP resource reallocation/reconfiguration
-    // to SDM module.
     bool needs_active_builtin_reconfig = false;
-    res_wait = hwc_display_[display_id]->CheckResourceState(&needs_active_builtin_reconfig);
-    if (needs_active_builtin_reconfig) {
-      SCOPE_LOCK(locker_[active_builtin_id]);
-      int status = INT32(hwc_display_[active_builtin_id]->SetAlternateDisplayConfig(true));
-      if (status) {
-        DLOGE("Active built-in %" PRIu64 " cannot switch to lower resource configuration",
-              active_builtin_id);
-        return status;
+    if (enable_primary_reconfig_req_) {
+      // todo (user): move this logic to wait for MDP resource reallocation/reconfiguration
+      // to SDM module.
+      res_wait = hwc_display_[display_id]->CheckResourceState(&needs_active_builtin_reconfig);
+      if (needs_active_builtin_reconfig) {
+        SCOPE_LOCK(locker_[active_builtin_id]);
+        hwc2_config_t current_config = 0, new_config = 0;
+        hwc_display_[active_builtin_id]->GetActiveConfig(&current_config);
+        int status = INT32(hwc_display_[active_builtin_id]->SetAlternateDisplayConfig(true));
+        if (status) {
+          DLOGE("Active built-in %" PRIu64 " cannot switch to lower resource configuration",
+                active_builtin_id);
+          return status;
+        }
+        hwc_display_[active_builtin_id]->GetActiveConfig(&new_config);
+
+        // In case of config change, notify client with the new configuration
+        if (new_config != current_config) {
+          NotifyDisplayAttributes(active_builtin_id, new_config);
+        }
       }
     }
     do {
@@ -3610,6 +3666,9 @@ int HWCSession::WaitForResources(bool wait_for_resources, hwc2_display_t active_
         cached_retire_fence_ == nullptr;
       }
       res_wait = hwc_display_[display_id]->CheckResourceState(&needs_active_builtin_reconfig);
+      if (!enable_primary_reconfig_req_) {
+        needs_active_builtin_reconfig = false;
+      }
     } while (res_wait || needs_active_builtin_reconfig);
   }
 
@@ -3944,6 +4003,7 @@ HWC2::Error HWCSession::CommitOrPrepare(hwc2_display_t display, bool validate_on
   {
     SEQUENCE_ENTRY_SCOPE_LOCK(locker_[display]);
     hwc_display_[display]->ProcessActiveConfigChange();
+    hwc_display_[display]->IsMultiDisplay((map_active_displays_.size() > 1) ? true : false);
     status = hwc_display_[display]->CommitOrPrepare(validate_only, out_retire_fence, out_num_types,
                                                     out_num_requests, needs_commit);
   }
@@ -3968,4 +4028,19 @@ HWC2::Error HWCSession::TryDrawMethod(hwc2_display_t display,
   return hwc_display_[display]->TryDrawMethod(drawMethod);
 }
 
+void HWCSession::NotifyDisplayAttributes(hwc2_display_t display, hwc2_config_t config) {
+  DisplayConfigVariableInfo var_info;
+  Attributes attributes;
+  int error = hwc_display_[display]->GetDisplayAttributesForConfig(INT(config), &var_info);
+  if (!error) {
+    attributes.vsyncPeriod = var_info.vsync_period_ns;
+    attributes.xRes = var_info.x_pixels;
+    attributes.yRes = var_info.y_pixels;
+    attributes.xDpi = var_info.x_dpi;
+    attributes.yDpi = var_info.y_dpi;
+    attributes.panelType = DisplayPortType::DEFAULT;
+    attributes.isYuv = var_info.is_yuv;
+    NotifyResolutionChange(display, attributes);
+  }
+}
 }  // namespace sdm

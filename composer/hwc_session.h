@@ -68,6 +68,8 @@ using HwcDisplayConnectionType = composer_V2_4::IComposerClient::DisplayConnecti
 using ::aidl::vendor::qti::hardware::display::config::IDisplayConfig;
 using ::aidl::vendor::qti::hardware::display::config::IDisplayConfigCallback;
 using ::aidl::vendor::qti::hardware::display::config::CameraSmoothOp;
+using ::aidl::vendor::qti::hardware::display::config::Attributes;
+using ::aidl::vendor::qti::hardware::display::config::DisplayPortType;
 
 namespace aidl::vendor::qti::hardware::display::config {
   class DisplayConfigAIDL;
@@ -299,6 +301,7 @@ class HWCSession : hwc2_device_t, HWCUEventListener, public qClient::BnQClient,
   int RegisterCallbackClient(const std::shared_ptr<IDisplayConfigCallback>& callback,
                              int64_t *client_handle);
   int UnregisterCallbackClient(const int64_t client_handle);
+  int NotifyResolutionChange(int32_t disp_id, Attributes& attr);
 
   virtual int RegisterClientContext(std::shared_ptr<DisplayConfig::ConfigCallback> callback,
                                     DisplayConfig::ConfigInterface **intf);
@@ -306,6 +309,8 @@ class HWCSession : hwc2_device_t, HWCUEventListener, public qClient::BnQClient,
 
   // HWCDisplayEventHandler
   virtual void DisplayPowerReset();
+  virtual void PerformQsyncCallback(hwc2_display_t display, bool qsync_enabled,
+                                    uint32_t refresh_rate, uint32_t qsync_refresh_rate);
 
   int32_t SetVsyncEnabled(hwc2_display_t display, int32_t int_enabled);
   int32_t GetDozeSupport(hwc2_display_t display, int32_t *out_support);
@@ -561,7 +566,6 @@ class HWCSession : hwc2_device_t, HWCUEventListener, public qClient::BnQClient,
   void HandlePendingRefresh();
   void NotifyClientStatus(bool connected);
   int32_t GetVirtualDisplayId();
-  void PerformQsyncCallback(hwc2_display_t display);
   android::status_t TUITransitionPrepare(int disp_id);
   android::status_t TUITransitionStart(int disp_id);
   android::status_t TUITransitionEnd(int disp_id);
@@ -573,6 +577,7 @@ class HWCSession : hwc2_device_t, HWCUEventListener, public qClient::BnQClient,
                           HWC2::Error status);
   void PostCommitLocked(hwc2_display_t display, shared_ptr<Fence> &retire_fence);
   int WaitForCommitDone(hwc2_display_t display, int client_id);
+  void NotifyDisplayAttributes(hwc2_display_t display, hwc2_config_t config);
 
   CoreInterface *core_intf_ = nullptr;
   HWCDisplay *hwc_display_[HWCCallbacks::kNumDisplays] = {nullptr};
@@ -604,10 +609,10 @@ class HWCSession : hwc2_device_t, HWCUEventListener, public qClient::BnQClient,
   HotPlugEvent pending_hotplug_event_ = kHotPlugNone;
   hwc2_display_t virtual_id_ = HWCCallbacks::kNumDisplays;
   Locker pluggable_handler_lock_;
-  bool destroy_virtual_disp_pending_ = false;
   uint32_t idle_pc_ref_cnt_ = 0;
   int32_t disable_hotplug_bwcheck_ = 0;
   int32_t disable_mask_layer_hint_ = 0;
+  int32_t enable_primary_reconfig_req_ = 0;
   float set_max_lum_ = -1.0;
   float set_min_lum_ = -1.0;
   std::bitset<HWCCallbacks::kNumDisplays> pending_refresh_;
@@ -626,6 +631,7 @@ class HWCSession : hwc2_device_t, HWCUEventListener, public qClient::BnQClient,
   std::shared_ptr<IPCIntf> ipc_intf_ = nullptr;
   bool primary_pending_ = true;
   Locker primary_display_lock_;
+  std::map <hwc2_display_t, sdm::DisplayType> map_active_displays_;
 };
 }  // namespace sdm
 

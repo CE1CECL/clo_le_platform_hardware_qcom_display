@@ -842,6 +842,11 @@ void HWCDisplay::BuildLayerStack() {
     // Must fall back to client composition
     MarkLayersForClientComposition();
   }
+
+  layer_stack_.client_incompatible =
+      dump_frame_count_ && (dump_output_to_file_ || dump_input_layers_);
+  DLOGV_IF(kTagClient, "layer_stack_.client_incompatible : %d", layer_stack_.client_incompatible);
+  ATRACE_INT("HDRPresent ", layer_stack_.flags.hdr_present ? 1 : 0);
 }
 
 void HWCDisplay::BuildSolidFillStack() {
@@ -852,6 +857,10 @@ void HWCDisplay::BuildSolidFillStack() {
   layer_stack_.flags.geometry_changed = 1U;
   // Append client target to the layer stack
   layer_stack_.layers.push_back(client_target_->GetSDMLayer());
+
+  layer_stack_.client_incompatible =
+      dump_frame_count_ && (dump_output_to_file_ || dump_input_layers_);
+  DLOGV_IF(kTagClient, "layer_stack_.client_incompatible : %d", layer_stack_.client_incompatible);
 }
 
 HWC2::Error HWCDisplay::SetLayerType(hwc2_layer_t layer_id, IQtiComposerClient::LayerType type) {
@@ -1212,6 +1221,7 @@ HWC2::Error HWCDisplay::GetActiveConfig(hwc2_config_t *out_config) {
 
 HWC2::Error HWCDisplay::SetClientTarget(buffer_handle_t target, shared_ptr<Fence> acquire_fence,
                                         int32_t dataspace, hwc_region_t damage) {
+  DTRACE_SCOPED();
   // TODO(user): SurfaceFlinger gives us a null pointer here when doing full SDE composition
   // The error is problematic for layer caching as it would overwrite our cached client target.
   // Reported bug 28569722 to resolve this.
@@ -1240,6 +1250,7 @@ HWC2::Error HWCDisplay::SetClientTarget(buffer_handle_t target, shared_ptr<Fence
 
 HWC2::Error HWCDisplay::SetClientTarget_3_1(buffer_handle_t target, shared_ptr<Fence> acquire_fence,
                                             int32_t dataspace, hwc_region_t damage) {
+  DTRACE_SCOPED();
   auto status = SetClientTarget(target, acquire_fence, dataspace, damage);
   if (status != HWC2::Error::None) {
     return status;
@@ -1509,6 +1520,7 @@ HWC2::Error HWCDisplay::HandlePrepareError(DisplayError error) {
 }
 
 HWC2::Error HWCDisplay::PostPrepareLayerStack(uint32_t *out_num_types, uint32_t *out_num_requests) {
+  DTRACE_SCOPED();
   // clear geometry_changes_on_doze_suspend_ on successful prepare.
   geometry_changes_on_doze_suspend_ = GeometryChanges::kNone;
 
@@ -1541,6 +1553,8 @@ HWC2::Error HWCDisplay::PostPrepareLayerStack(uint32_t *out_num_types, uint32_t 
   *out_num_types = UINT32(layer_changes_.size());
   *out_num_requests = UINT32(layer_requests_.size());
   layer_stack_invalid_ = false;
+
+  layer_stack_.client_incompatible = false;
 
   validate_done_ = true;
 
@@ -1798,6 +1812,7 @@ HWC2::Error HWCDisplay::CommitLayerStack(void) {
 }
 
 HWC2::Error HWCDisplay::PostCommitLayerStack(shared_ptr<Fence> *out_retire_fence) {
+  DTRACE_SCOPED();
   auto status = HWC2::Error::None;
 
   // Do no call flush on errors, if a successful buffer is never submitted.
@@ -1935,8 +1950,18 @@ void HWCDisplay::DumpInputBuffers() {
     return;
   }
 
+  bool dump_gpu_target = false;  // whether to dump GPU Target layer.
   for (uint32_t i = 0; i < layer_stack_.layers.size(); i++) {
     auto layer = layer_stack_.layers.at(i);
+    if (!dump_gpu_target) {
+      if (layer->composition == kCompositionGPU) {
+        dump_gpu_target = true;  // Dump GPU Target layer only if its not a full MDP composition.
+      } else if (layer->composition == kCompositionGPUTarget) {
+        DLOGI("Skipping dumping target layer. dump_gpu_target : %d", dump_gpu_target);
+        break;  // Skip dumping GPU Target layer.
+      }
+    }
+
     const native_handle_t *handle =
         reinterpret_cast<const native_handle_t *>(layer->input_buffer.buffer_id);
     Fence::Wait(layer->input_buffer.acquire_fence);
@@ -1986,6 +2011,11 @@ void HWCDisplay::DumpInputBuffers() {
     }
 
     DLOGI("Frame Dump %s: is %s", dump_file_name, result ? "Successful" : "Failed");
+
+    if (layer->composition == kCompositionGPUTarget) {  // Skip dumping the layers that follow
+      // follow GPU Target layer in layers list (i.e. stitch layers, noise layer, demura layer).
+      break;
+    }
   }
 }
 
@@ -2047,6 +2077,7 @@ const char *HWCDisplay::GetDisplayString() {
 }
 
 int HWCDisplay::SetFrameBufferConfig(uint32_t x_pixels, uint32_t y_pixels) {
+  DTRACE_SCOPED();
   if (x_pixels <= 0 || y_pixels <= 0) {
     DLOGW("Unsupported config: x_pixels=%d, y_pixels=%d", x_pixels, y_pixels);
     return -EINVAL;
@@ -2139,6 +2170,7 @@ int HWCDisplay::SetFrameBufferResolution(uint32_t x_pixels, uint32_t y_pixels) {
 }
 
 void HWCDisplay::GetFrameBufferResolution(uint32_t *x_pixels, uint32_t *y_pixels) {
+  DTRACE_SCOPED();
   DisplayConfigVariableInfo fb_config;
   display_intf_->GetFrameBufferConfig(&fb_config);
 
@@ -2743,6 +2775,8 @@ HWC2::Error HWCDisplay::GetDisplayVsyncPeriod(VsyncPeriodNanos *vsync_period) {
 HWC2::Error HWCDisplay::SetActiveConfigWithConstraints(
     hwc2_config_t config, const VsyncPeriodChangeConstraints *vsync_period_change_constraints,
     VsyncPeriodChangeTimeline *out_timeline) {
+  DTRACE_SCOPED();
+
 
   if (variable_config_map_.find(config) == variable_config_map_.end()) {
     DLOGE("Invalid config: %d", config);
@@ -2752,6 +2786,25 @@ HWC2::Error HWCDisplay::SetActiveConfigWithConstraints(
   if (!IsModeSwitchAllowed(config)) {
     return HWC2::Error::BadConfig;
   }
+
+  // DRM driver expects DRM_PREFERRED_MODE to be set as part of first commit
+  if (!IsFirstCommitDone()) {
+    // Store client's config.
+    // Set this as part of post commit.
+    pending_first_commit_config_ = true;
+    pending_first_commit_config_index_ = config;
+    DLOGI("Defer config change to %d until first commit", UINT32(config));
+    return HWC2::Error::None;
+  } else if (pending_first_commit_config_) {
+    // Config override request from client.
+    // Honour latest request.
+    pending_first_commit_config_ = false;
+  }
+
+  // Cache refresh rate set by client.
+  DisplayConfigVariableInfo info = {};
+  GetDisplayAttributesForConfig(INT(config), &info);
+  active_refresh_rate_ = info.fps;
 
   if (vsync_period_change_constraints->seamlessRequired && !AllowSeamless(config)) {
     DLOGE("Seamless switch to the config: %d, is not allowed!", config);
@@ -3361,6 +3414,13 @@ void HWCDisplay::HandleFrameDump() {
     std::lock_guard<std::mutex> lock(cwb_state_lock_);
     cwb_state_.cwb_client = kCWBClientNone;
   }
+}
+
+DisplayError HWCDisplay::HandleQsyncState(const QsyncEventData &qsync_data) {
+  event_handler_->PerformQsyncCallback(id_, qsync_data.enabled,
+                                       qsync_data.refresh_rate,
+                                       qsync_data.qsync_refresh_rate);
+  return kErrorNone;
 }
 
 }  // namespace sdm
