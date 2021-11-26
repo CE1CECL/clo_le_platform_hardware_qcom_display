@@ -27,6 +27,11 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __UTILS_H__
 #define __UTILS_H__
 
@@ -49,7 +54,8 @@ bool SameConfig(T *t1, T *t2, unsigned int size) {
 void AdjustSize(const int min_size, const int bound_start, const int bound_end, int *input_start,
                 int *input_end);
 void ApplyCwbRoiRestrictions(LayerRect &roi, const LayerRect &cwb_full_frame,
-                             const int cwb_alignment_factor);
+                             const int cwb_alignment_factor,
+                             LayerBufferFormat format);
 
 }  // namespace sdm
 
