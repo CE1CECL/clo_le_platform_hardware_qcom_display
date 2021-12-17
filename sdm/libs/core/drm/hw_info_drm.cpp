@@ -769,6 +769,9 @@ void HWInfoDRM::GetSDMFormat(uint32_t drm_format, uint64_t drm_format_modifier,
     case DRM_FORMAT_NV16:
       fmts.push_back(kFormatYCbCr422H2V1SemiPlanar);
       break;
+    case DRM_FORMAT_UYVY:
+      fmts.push_back(kFormatCbYCrY422H2V1Packed);
+      break;
     default:
       break;
   }
@@ -967,6 +970,25 @@ DisplayError HWInfoDRM::SetPipeHandoff(uint32_t pipe_id) {
   } else {
     return kErrorNone;
   }
+}
+
+DisplayError HWInfoDRM::SetScaleLutConfig(HWScaleLutInfo *lut_info) {
+  sde_drm::DRMScalerLUTInfo drm_lut_info = {};
+  drm_lut_info.cir_lut = lut_info->cir_lut;
+  drm_lut_info.dir_lut = lut_info->dir_lut;
+  drm_lut_info.sep_lut = lut_info->sep_lut;
+  drm_lut_info.cir_lut_size = lut_info->cir_lut_size;
+  drm_lut_info.dir_lut_size = lut_info->dir_lut_size;
+  drm_lut_info.sep_lut_size = lut_info->sep_lut_size;
+  drm_mgr_intf_->SetScalerLUT(drm_lut_info);
+
+  return kErrorNone;
+}
+
+DisplayError HWInfoDRM::UnsetScaleLutConfig() {
+  drm_mgr_intf_->UnsetScalerLUT();
+
+  return kErrorNone;
 }
 
 }  // namespace sdm
