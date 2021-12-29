@@ -90,7 +90,6 @@ using drm_utils::DRMResMgr;
 using drm_utils::DRMLibLoader;
 using drm_utils::DRMBuffer;
 using sde_drm::GetDRMManager;
-using sde_drm::DestroyDRMManager;
 using sde_drm::DRMDisplayType;
 using sde_drm::DRMDisplayToken;
 using sde_drm::DRMConnectorInfo;
@@ -300,6 +299,9 @@ static void GetDRMFormat(LayerBufferFormat format, uint32_t *drm_format,
     case kFormatYCrCb420PlanarStride16:
       *drm_format = DRM_FORMAT_YVU420;
       break;
+    case kFormatCbYCrY422H2V1Packed:
+      *drm_format = DRM_FORMAT_UYVY;
+      break;
     default:
       DLOGW("Unsupported format %s", GetFormatString(format));
   }
@@ -307,15 +309,13 @@ static void GetDRMFormat(LayerBufferFormat format, uint32_t *drm_format,
 
 class FrameBufferObject : public LayerBufferObject {
  public:
-  explicit FrameBufferObject(uint32_t fb_id, LayerBufferFormat format,
+  explicit FrameBufferObject(uint32_t fb_id, DRMMaster *master, LayerBufferFormat format,
                              uint32_t width, uint32_t height)
-    :fb_id_(fb_id), format_(format), width_(width), height_(height) {
+    :fb_id_(fb_id), master_(master), format_(format), width_(width), height_(height) {
   }
 
   ~FrameBufferObject() {
-    DRMMaster *master;
-    DRMMaster::GetInstance(&master);
-    int ret = master->RemoveFbId(fb_id_);
+    int ret = master_->RemoveFbId(fb_id_);
     if (ret < 0) {
       DLOGE("Removing fb_id %d failed with error %d", fb_id_, errno);
     }
@@ -327,6 +327,7 @@ class FrameBufferObject : public LayerBufferObject {
 
  private:
   uint32_t fb_id_;
+  DRMMaster *master_;
   LayerBufferFormat format_;
   uint32_t width_;
   uint32_t height_;
@@ -369,14 +370,8 @@ void HWDeviceDRM::Registry::Register(HWLayers *hw_layers) {
 }
 
 int HWDeviceDRM::Registry::CreateFbId(LayerBuffer *buffer, uint32_t *fb_id) {
-  DRMMaster *master = nullptr;
-  DRMMaster::GetInstance(&master);
+  DRMMaster *master = reinterpret_cast<DRMMaster*>(master_);
   int ret = -1;
-
-  if (!master) {
-    DLOGE("Failed to acquire DRM Master instance");
-    return ret;
-  }
 
   DRMBuffer layout{};
   AllocatedBufferInfo buf_info{};
@@ -427,6 +422,7 @@ void HWDeviceDRM::Registry::MapBufferToFbId(Layer* layer, LayerBuffer* buffer) {
   if (CreateFbId(buffer, &fb_id) >= 0) {
     // Create and cache the fb_id in map
     layer->buffer_map->buffer_map[handle_id] = std::make_shared<FrameBufferObject>(fb_id,
+        reinterpret_cast<DRMMaster*>(master_),
         buffer->format, buffer->width, buffer->height);
   }
 }
@@ -460,6 +456,7 @@ void HWDeviceDRM::Registry::MapOutputBufferToFbId(LayerBuffer *output_buffer) {
   uint32_t fb_id = 0;
   if (CreateFbId(output_buffer, &fb_id) >= 0) {
     output_buffer_map_[handle_id] = std::make_shared<FrameBufferObject>(fb_id,
+        reinterpret_cast<DRMMaster*>(master_),
         output_buffer->format, output_buffer->width, output_buffer->height);
   }
 }
@@ -498,7 +495,7 @@ HWDeviceDRM::HWDeviceDRM(BufferSyncHandler *buffer_sync_handler, BufferAllocator
 DisplayError HWDeviceDRM::Init() {
   int ret = 0;
   DRMMaster *drm_master = {};
-  DRMMaster::GetInstance(&drm_master);
+  DRMMaster::GetInstance(&drm_master, GET_CARD_ID(display_id_));
   drm_master->GetHandle(&dev_fd_);
   DRMLibLoader::GetInstance()->FuncGetDRMManager()(dev_fd_, &drm_mgr_intf_);
 
@@ -507,7 +504,8 @@ DisplayError HWDeviceDRM::Init() {
       DLOGE("RegisterDisplay (by type) failed for %s", device_name_);
       return kErrorResources;
     }
-  } else if (drm_mgr_intf_->RegisterDisplay(display_id_, &token_)) {
+    display_id_ = static_cast<int32_t>(token_.conn_id);
+  } else if (drm_mgr_intf_->RegisterDisplay(GET_CONN_ID(display_id_), &token_)) {
     DLOGE("RegisterDisplay (by id) failed for %s - %d", device_name_, display_id_);
     return kErrorResources;
   }
@@ -518,7 +516,7 @@ DisplayError HWDeviceDRM::Init() {
     return kErrorNotSupported;
   }
 
-  display_id_ = static_cast<int32_t>(token_.conn_id);
+  registry_.Init(drm_master);
 
   ret = drm_mgr_intf_->CreateAtomicReq(token_, &drm_atomic_intf_);
   if (ret) {
@@ -1591,7 +1589,8 @@ void HWDeviceDRM::SelectCscType(const LayerBuffer &input_buffer, DRMCscType *typ
                DRMCscType::kCscYuv2Rgb601FR : DRMCscType::kCscYuv2Rgb601L);
       break;
     case MatrixCoEff_BT709_5:
-      *type = DRMCscType::kCscYuv2Rgb709L;
+      *type = ((input_buffer.color_metadata.range == Range_Full) ?
+               DRMCscType::kCscYuv2Rgb709FR : DRMCscType::kCscYuv2Rgb709L);
       break;
     case MatrixCoEff_BT2020:
       *type = ((input_buffer.color_metadata.range == Range_Full) ?
@@ -1779,25 +1778,6 @@ DisplayError HWDeviceDRM::OnMinHdcpEncryptionLevelChange(uint32_t min_enc_level)
 
 DisplayError HWDeviceDRM::SetS3DMode(HWS3DMode s3d_mode) {
   return kErrorNotSupported;
-}
-
-DisplayError HWDeviceDRM::SetScaleLutConfig(HWScaleLutInfo *lut_info) {
-  sde_drm::DRMScalerLUTInfo drm_lut_info = {};
-  drm_lut_info.cir_lut = lut_info->cir_lut;
-  drm_lut_info.dir_lut = lut_info->dir_lut;
-  drm_lut_info.sep_lut = lut_info->sep_lut;
-  drm_lut_info.cir_lut_size = lut_info->cir_lut_size;
-  drm_lut_info.dir_lut_size = lut_info->dir_lut_size;
-  drm_lut_info.sep_lut_size = lut_info->sep_lut_size;
-  drm_mgr_intf_->SetScalerLUT(drm_lut_info);
-
-  return kErrorNone;
-}
-
-DisplayError HWDeviceDRM::UnsetScaleLutConfig() {
-  drm_mgr_intf_->UnsetScalerLUT();
-
-  return kErrorNone;
 }
 
 DisplayError HWDeviceDRM::SetMixerAttributes(const HWMixerAttributes &mixer_attributes) {
