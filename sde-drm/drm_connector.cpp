@@ -692,11 +692,11 @@ void DRMConnector::ParseCapabilities(uint64_t blob_id, DRMConnectorInfo *info) {
       info->max_os_brightness = std::stoi(string(line, max_os_brightness.length()));
     } else if (line.find(max_panel_backlight) != string::npos) {
       info->max_panel_backlight = std::stoi(string(line, max_panel_backlight.length()));
-    } /* else if (line.find(fsc_panel) != string::npos) {
-      info->fsc_panel = std::stoi(string(line, fsc_panel.length()));
-    } else if (line.find(fsc_fields) != string::npos) {
-      info->num_fsc_fields = std::stoi(string(line, fsc_fields.length()));
-    } */
+    }  else if (line.find(fsc_panel) != string::npos) {
+      info->fsc_panel = (string(line, fsc_panel.length()) == "true");
+    } else if (line.find(num_fsc_fields) != string::npos) {
+      info->num_fsc_fields = std::stoi(string(line, num_fsc_fields.length()));
+    }
 
   }
 
