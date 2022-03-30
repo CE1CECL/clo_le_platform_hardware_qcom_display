@@ -37,7 +37,14 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <mutex>
 #include <map>
+#include <thread>
+#include <atomic>
+#include <cstring>
+#include <cstdint>
 #include <log/log.h>
+#include <poll.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 namespace metadata_handler {
 
@@ -67,6 +74,7 @@ struct GainMeshInfo {
 class MetadataHandler {
  public:
   static MetadataHandler *GetInstance();
+
   static std::mutex mutex_;
   ~MetadataHandler();
 
@@ -77,9 +85,30 @@ class MetadataHandler {
   int SetIllumination(const uint32_t& client_id, const int &illumination_level);
 
  private:
+  static void GlinkThreadRoutine(MetadataHandler *handler);
+
   static MetadataHandler *metadata_handler_;
   static std::atomic<uint32_t> next_client_id_;
 
+  enum kMetadataCommand {
+    kMetadataGainMesh = 1,
+    kMetadataIllumunation = 2,
+  };
+
+  struct DisplayGLinkPacket {
+    uint32_t command_id;
+    uint32_t client_id;
+    uint32_t data[100];
+  };
+
+  int GlinkInit();
+  int GlinkWrite();
+  int GlinkRead();
+  int GlinkDeInit();
+
+  int glink_channel_fd_ = -1;
+  int wakeup_pipe_[2] = {-1, -1};
+  std::thread glink_read_thread_;
   std::map<uint32_t, ClientContext> context_map_;
 };
 

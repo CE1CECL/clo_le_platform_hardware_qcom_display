@@ -57,7 +57,9 @@ MetadataHandler::~MetadataHandler() {
 
 int MetadataHandler::RegisterClient(MetadataCallbackHandler *handler, uint32_t *client_id) {
   std::lock_guard<std::mutex> guard(MetadataHandler::mutex_);
-  metadata_handler_->context_map_[next_client_id_] = ClientContext{handler};
+  ClientContext ctx = {};
+  ctx.handler = handler;
+  metadata_handler_->context_map_[next_client_id_] = ctx;
   *client_id = next_client_id_++;
 
   return 0;
@@ -113,5 +115,103 @@ int MetadataHandler::SetIllumination(const uint32_t& client_id, const int &illum
   return 0;
 }
 
+int MetadataHandler::GlinkInit() {
+  // Glink open.
+  std::string dev_node = "/dev/glinkpkt_helios_disp_hal";
+  ALOGI("Opening dev_node %s", dev_node.c_str());
+  glink_channel_fd_ = ::open(dev_node.c_str(), O_RDWR);
+  if (glink_channel_fd_ == -1) {
+    ALOGE("Failed to open dev node %s %s", dev_node.c_str(), strerror(errno));
+    return -1;
+  }
+
+  // Initialize Pipe.
+  int status = pipe(wakeup_pipe_);
+  if (status != 0) {
+    ALOGE("Failed to create pipe %d %s", status, strerror(errno));
+    return -1;
+  }
+
+  // Create thread.
+  glink_read_thread_ = std::thread(GlinkThreadRoutine, this);
+
+  return 0;
+}
+
+int MetadataHandler::GlinkWrite() {
+  if (glink_channel_fd_ == -1) {
+    return -1;
+  }
+
+  DisplayGLinkPacket packet = {};
+  packet.command_id = kMetadataGainMesh;
+  packet.client_id = 0;
+  for (int i = 0; i < 100; i++) {
+    packet.data[i] = 1234; // test value
+  }
+  int status = ::write(glink_channel_fd_, &packet, sizeof(packet));
+  if (status != 0) {
+    ALOGE("Failed to write data to channel %d %s", status, strerror(errno));
+    return -1;
+  }
+
+  return 0;
+}
+
+int MetadataHandler::GlinkRead() {
+  DisplayGLinkPacket packet;
+  uint32_t buf_len = sizeof(DisplayGLinkPacket);
+  int status = ::read(glink_channel_fd_, &packet, buf_len);
+  if (status != 0) {
+    ALOGE("Failed to read data from channel %d %s", status, strerror(errno));
+    return -1;
+  }
+
+  return 0;
+}
+
+int MetadataHandler::GlinkDeInit() {
+  int status = ::write(wakeup_pipe_[1], "d", 1);
+  if (status != 0) {
+    ALOGE("Failed to write data to channel %d %s", status, strerror(errno));
+    return -1;
+  }
+
+  ::close(wakeup_pipe_[0]);
+  ::close(wakeup_pipe_[1]);
+  ::close(glink_channel_fd_);
+  return 0;
+}
+
+void MetadataHandler::GlinkThreadRoutine(MetadataHandler *handler) {
+  bool exit = false;
+  struct pollfd poll_fd[2];
+  while(!exit) {
+    poll_fd[0].fd     = handler->wakeup_pipe_[0]; // Read Pipe
+    poll_fd[0].events = POLLIN;
+    poll_fd[1].fd     = handler->glink_channel_fd_; // Writes happen on channel fd.
+    poll_fd[1].events = POLLIN | POLLHUP;
+
+    int ret = poll(poll_fd, 2, 5000/*Timeout in ms*/);
+    if (ret < 0) {
+      ALOGI("Poll Failed %d", ret);
+      continue;
+    }
+
+    char ch;
+    if(poll_fd[0].revents & POLLIN) {
+      ::read(poll_fd[0].fd, &ch, 1);
+      if(ch == 'd') {
+        exit = true;
+        continue;
+      }
+    }
+
+    if(poll_fd[1].revents & POLLIN) {
+      // Event on channel.
+      handler->GlinkRead();
+    }
+  }
+}
 
 }  // namespace metadata_handler
