@@ -130,6 +130,7 @@ class ResourceInterface {
   virtual DisplayError GetDemuraFetchResources(Handle display_ctx, FetchResourceList *frl) = 0;
   virtual ~ResourceInterface() {}
   virtual DisplayError SetMaxSDEClk(Handle display_ctx, uint32_t clk) = 0;
+  virtual bool HandleCwbTeardown(Handle display_ctx) = 0;
 };
 
 }  // namespace sdm

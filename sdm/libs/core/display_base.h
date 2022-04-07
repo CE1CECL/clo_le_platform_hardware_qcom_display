@@ -94,7 +94,7 @@ using std::lock_guard;
 
 typedef PanelFeatureFactoryIntf* (*GetPanelFeatureFactory)();
 
-class DisplayBase : public DisplayInterface {
+class DisplayBase : public DisplayInterface, public CompManagerEventHandler {
  public:
   DisplayBase(DisplayType display_type, DisplayEventHandler *event_handler,
               HWDeviceType hw_device_type, BufferAllocator *buffer_allocator,
@@ -194,6 +194,8 @@ class DisplayBase : public DisplayInterface {
                                               LayerBufferFormat format,
                                               const ColorMetaData &color_metadata);
   virtual DisplayError HandleSecureEvent(SecureEvent secure_event, bool *needs_refresh);
+  virtual DisplayError CaptureCwb(const LayerBuffer &output_buffer, const CwbConfig &config);
+
   virtual DisplayError SetDisplayDppsAdROI(void *payload) {
     return kErrorNotSupported;
   }
@@ -256,6 +258,9 @@ class DisplayBase : public DisplayInterface {
   virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) {
     return kErrorNotSupported;
   }
+  virtual void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
+  virtual void Refresh();
+  virtual bool HandleCwbTeardown();
 
  protected:
   struct DisplayMutex {
@@ -339,7 +344,7 @@ class DisplayBase : public DisplayInterface {
   virtual DisplayError PostCommit(HWLayersInfo *hw_layers_info);
   bool IsPrimaryDisplayLocked();
   virtual DisplayError CommitLocked(LayerStack *layer_stack);
-  DisplayError ConfigureCwb(LayerStack *layer_stack);
+  void ConfigureCwbParams(LayerStack *layer_stack);
   void ProcessPowerEvent();
   DisplayError SetHWDetailedEnhancerConfig(void *params);
   DisplayError NoiseInit();
@@ -456,7 +461,7 @@ class DisplayBase : public DisplayInterface {
   uint32_t mmrm_requested_clk_ = 0;
   static bool primary_active_;
   bool draw_method_set_ = false;
-  CwbConfig *cwb_config_ = NULL;
+  bool cwb_configured_ = false;
   bool transition_done_ = false;
   bool gpu_comp_frame_ = false;
   uint32_t retire_fence_offset_ = 0;

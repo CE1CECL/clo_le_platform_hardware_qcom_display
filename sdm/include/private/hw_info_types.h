@@ -501,6 +501,7 @@ struct HWPanelInfo {
   uint32_t qsync_fps = 0;              // Min qsync fps
   bool fsc_panel = false;              // fsd_panel
   uint32_t num_fsc_fields = 0;         // number of fields supported in fsc panel
+  bool has_cwb_crop = false;           // CWB Crop support
 
   bool operator !=(const HWPanelInfo &panel_info) {
     return ((port != panel_info.port) || (mode != panel_info.mode) ||
@@ -923,6 +924,18 @@ struct HWMixerAttributes {
   }
 };
 
+struct Resolution {
+  uint32_t x_pixels;
+  uint32_t y_pixels;
+};
+
+enum CwbClient {
+  kCwbClientNone,
+  kCwbClientExternal,
+  kCwbClientDemura,
+  kCwbClientIdleFallback,
+  kCwbClientMax,
+};
 }  // namespace sdm
 
 #endif  // __HW_INFO_TYPES_H__

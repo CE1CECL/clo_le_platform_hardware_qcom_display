@@ -77,6 +77,7 @@ class DisplayNull : public DisplayInterface {
   virtual void FlushConcurrentWriteback() {}
   virtual void ScreenRefresh() { }
   virtual bool IsWriteBackSupportedFormat(const LayerBufferFormat &format) { return false; }
+  virtual bool HandleCwbTeardown() { return false; }
 
   MAKE_NO_OP(CommitOrPrepare(LayerStack *))
   MAKE_NO_OP(PrePrepare(LayerStack *))
@@ -148,6 +149,8 @@ class DisplayNull : public DisplayInterface {
   MAKE_NO_OP(GetOutputBufferAcquireFence(shared_ptr<Fence> *))
   MAKE_NO_OP(DestroyLayer())
   MAKE_NO_OP(SetAlternateDisplayConfig(uint32_t *))
+  MAKE_NO_OP(ForceToneMapUpdate(LayerStack *layer_stack));
+  MAKE_NO_OP(CaptureCwb(const LayerBuffer &, const CwbConfig &));
 
  protected:
   DisplayConfigVariableInfo default_variable_config_ = {};
