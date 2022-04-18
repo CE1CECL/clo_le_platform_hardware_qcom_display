@@ -16,3 +16,7 @@ libmetadatahandler_la_LDFLAGS += @LIBLOG_LIBS@
 
 pkgconfigdir = $(libdir)/pkgconfig
 pkgconfig_DATA = libmetadatahandler.pc
+
+bin_PROGRAMS = metadatatest
+metadatatest_SOURCES = test/metadatatest.cpp
+metadatatest_LDADD = libmetadatahandler.la

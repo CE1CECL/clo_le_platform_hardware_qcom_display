@@ -117,7 +117,7 @@ int MetadataHandler::SetIllumination(const uint32_t& client_id, const int &illum
 
 int MetadataHandler::GlinkInit() {
   // Glink open.
-  std::string dev_node = "/dev/glinkpkt_helios_disp_hal";
+  std::string dev_node = "/dev/AH_BUS";
   ALOGI("Opening dev_node %s", dev_node.c_str());
   glink_channel_fd_ = ::open(dev_node.c_str(), O_RDWR);
   if (glink_channel_fd_ == -1) {
