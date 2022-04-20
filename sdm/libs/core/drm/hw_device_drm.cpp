@@ -1497,8 +1497,9 @@ void HWDeviceDRM::SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_lay
 
             float fps_ms = (1000 / hw_panel_info_.min_fps) * 1000;
             uint64_t early_prefil = (kEarlyPrefil * fps_ms) / display_attributes_[index].v_total;
-            uint64_t prefill_time = (fps_ms / hw_layer_count) * i;
+            uint64_t prefill_time = (fps_ms / hw_layer_count) * (i % hw_panel_info_.num_fsc_fields);
             prefill_time = prefill_time ? (prefill_time - early_prefil) : 0;
+            DLOGI_IF(kTagDriverConfig, "field:%d and prefill %" PRIu64 "\n", i, prefill_time);
             drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_TIME, pipe_id, prefill_time);
           }
         }
