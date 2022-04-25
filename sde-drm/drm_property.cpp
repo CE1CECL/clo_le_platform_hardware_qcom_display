@@ -216,6 +216,7 @@ DRMProperty DRMPropertyManager::GetPropertyEnum(const std::string &name) const {
   if (name == "dimming_bl_lut") { return DRMProperty::DIMMING_BL_LUT; }
   if (name == "prefill_size") { return DRMProperty::PREFILL_SIZE; }
   if (name == "prefill_time") { return DRMProperty::PREFILL_TIME; }
+  if (name == "syscache_type") { return DRMProperty::SYS_CACHE_TYPE; }
 
   return DRMProperty::INVALID;
 }

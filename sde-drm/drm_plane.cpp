@@ -1160,6 +1160,15 @@ void DRMPlane::Perform(DRMOps code, drmModeAtomicReq *req, va_list args) {
       }
     } break;
 
+    case DRMOps::PLANES_SET_SYS_CACHE_TYPE: {
+      if (prop_mgr_.IsPropertyAvailable(DRMProperty::SYS_CACHE_TYPE)) {
+        uint32_t sys_cache_type = va_arg(args, uint32_t);
+        prop_id = prop_mgr_.GetPropertyId(DRMProperty::SYS_CACHE_TYPE);
+        AddProperty(req, obj_id, prop_id, sys_cache_type, true /* cache */, tmp_prop_val_map_);
+        DRM_LOGV("Plane %d: Setting sys cache %d", obj_id, sys_cache_type);
+      }
+    } break;
+
     default:
       DRM_LOGE("Invalid opcode %d for DRM Plane %d", code, obj_id);
   }
