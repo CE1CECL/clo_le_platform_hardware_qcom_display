@@ -483,7 +483,7 @@ DisplayError HWPeripheralDRM::PowerOn(const HWQosData &qos_data, SyncPoints *syn
     return kErrorUndefined;
   }
 
-  if (first_cycle_ || tui_state_ != kTUIStateNone) {
+  if (tui_state_ != kTUIStateNone) {
     DLOGI("Request deferred TUI state %d", tui_state_);
     pending_power_state_ = kPowerStateOn;
     return kErrorDeferred;
