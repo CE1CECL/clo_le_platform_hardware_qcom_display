@@ -221,6 +221,7 @@ enum struct DRMProperty {
   DIMMING_BL_LUT,
   PREFILL_SIZE,
   PREFILL_TIME,
+  SYS_CACHE_TYPE,
 
   // Insert above
   MAX
