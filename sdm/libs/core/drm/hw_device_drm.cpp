@@ -1511,10 +1511,10 @@ void HWDeviceDRM::SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_lay
             // Set the cache type.
             if (i < hw_panel_info_.num_fsc_fields) {
               drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
-                                        SDE_SYSCACHE_LLCC_EVA_LEFT);
+                                        SDE_SYSCACHE_LLCC_DISP_LEFT);
             } else {
               drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
-                                        SDE_SYSCACHE_LLCC_EVA_RIGHT);
+                                        SDE_SYSCACHE_LLCC_DISP_RIGHT);
             }
           }
         }
