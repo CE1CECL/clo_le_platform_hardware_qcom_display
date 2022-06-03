@@ -375,6 +375,9 @@ struct LayerStackFlags {
       uint32_t reserved3 : 1;  //!< This flag is reserved(3) for private usage
 
       uint32_t reserved4 : 1;  //!< This flag is reserved(4) for private usage
+
+      uint32_t system_cache : 1;  //!< This flag shall be used to indicate that
+                                  //!< all app buffers are rendered on system cache
     };
 
     uint32_t flags = 0;               //!< For initialization purpose only.
