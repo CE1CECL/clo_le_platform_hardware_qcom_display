@@ -161,6 +161,7 @@ const char *GetFormatString(const LayerBufferFormat &format) {
   case kFormatRGBX8888Ubwc:             return "RGBX_8888_UBWC";
   case kFormatBGR565Ubwc:               return "BGR_565_UBWC";
   case kFormatC8UbwcFsc:                return "C8_UBWC_FSC";
+  case kFormatC8Fsc:                    return "C8_FSC";
   case kFormatYCbCr420Planar:           return "Y_CB_CR_420";
   case kFormatYCrCb420Planar:           return "Y_CR_CB_420";
   case kFormatYCrCb420PlanarStride16:   return "Y_CR_CB_420_STRIDE16";
@@ -262,6 +263,7 @@ float GetBufferFormatBpp(LayerBufferFormat format) {
     case kFormatYCbCr420SPVenusUbwc:
     case kFormatYCbCr420SPVenusTile:
       return 1.5f;
+    case kFormatC8Fsc:
     case kFormatC8UbwcFsc:
       return 1.0f;
     default:
