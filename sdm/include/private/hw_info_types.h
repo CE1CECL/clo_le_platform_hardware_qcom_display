@@ -250,6 +250,13 @@ enum HWPowerState {
   kPowerStateDozeSuspend,
 };
 
+struct PixelShiftConfig {
+  uint32_t shift_left = 0;             //!< left shift pixel value
+  uint32_t shift_top = 0;              //!< top shift pixel value
+  uint32_t shift_right = 0;            //!< right shift pixel value
+  uint32_t shift_bottom = 0;           //!< bottom shift pixel value
+};
+
 typedef std::map<HWSubBlockType, std::vector<LayerBufferFormat>> FormatsMap;
 typedef std::map<LayerBufferFormat, float> CompRatioMap;
 

@@ -27,6 +27,42 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted (subject to the limitations in the
+ * disclaimer below) provided that the following conditions are met:
+ *
+ *    * Redistributions of source code must retain the above copyright
+ *      notice, this list of conditions and the following disclaimer.
+ *
+ *    * Redistributions in binary form must reproduce the above
+ *      copyright notice, this list of conditions and the following
+ *      disclaimer in the documentation and/or other materials provided
+ *      with the distribution.
+ *
+ *    * Neither the name of Qualcomm Innovation Center, Inc. nor the names of its
+ *      contributors may be used to endorse or promote products derived
+ *      from this software without specific prior written permission.
+ *
+ * NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE
+ * GRANTED BY THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT
+ * HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ * ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+ * GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+ * IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #ifndef __HW_PERIPHERAL_DRM_H__
 #define __HW_PERIPHERAL_DRM_H__
 
@@ -43,6 +79,19 @@ enum SelfRefreshState {
   kSelfRefreshDisable,
 };
 
+struct FieldFd {
+  int32_t r_fd = -1;     // eye r illuminance node fd
+  int32_t g_fd = -1;     // eye g illuminance node fd
+  int32_t b_fd = -1;     // eye b illuminance node fd
+};
+
+struct PanelShiftFd {
+  int32_t l_fd = -1;     // panel left shift node fd
+  int32_t t_fd = -1;     // panel top shift node fd
+  int32_t r_fd = -1;     // panel right shift node fd
+  int32_t b_fd = -1;     // panel bottom shift node fd
+};
+
 class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
  public:
   explicit HWPeripheralDRM(int32_t display_id, BufferAllocator *buffer_allocator,
@@ -56,6 +105,7 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
 
  protected:
   virtual DisplayError Init();
+  virtual DisplayError Deinit();
   virtual DisplayError Validate(HWLayersInfo *hw_layers_info);
   virtual DisplayError Commit(HWLayersInfo *hw_layers_info);
   virtual DisplayError Flush(HWLayersInfo *hw_layers_info);
@@ -80,6 +130,8 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   virtual DisplayError SetBLScale(uint32_t level);
   virtual DisplayError EnableSelfRefresh();
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config);
+  virtual DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config);
+  virtual DisplayError SetPixelShift(uint32_t eye, PixelShiftConfig &config);
 
  private:
   void InitDestScaler();
@@ -94,12 +146,19 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   void SetSelfRefreshState();
   void SetVMReqState();
   void ResetPropertyCache();
+  DisplayError WriteToNode(std::string node_name, int32_t &fd, uint32_t data);
+  void InitCalibrationNodes();
+  int32_t OpenNode(std::string node_name);
 
   struct DestScalarCache {
     SDEScaler scalar_data = {};
     uint32_t flags = {};
   };
 
+  const std::string kPathLeftEyeIllumination = "/sys/bus/i2c/devices/0-0028/";
+  const std::string kPathRightEyeIllumination = "/sys/bus/i2c/devices/0-0029/";
+  const std::string kPathLeftEyePanelShift = "/sys/kernel/rtimd/rtimd_eye/left_eye_shift_";
+  const std::string kPathRightEyePanelShift = "/sys/kernel/rtimd/rtimd_eye/right_eye_shift_";
   sde_drm_dest_scaler_data sde_dest_scalar_data_ = {};
   std::vector<SDEScaler> scalar_data_ = {};
   sde_drm::DRMIdlePCState idle_pc_state_ = sde_drm::DRMIdlePCState::NONE;
@@ -113,6 +172,10 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   SelfRefreshState self_refresh_state_ = kSelfRefreshNone;
   bool ltm_hist_en_ = false;
   std::map<PanelFeaturePropertyID, sde_drm::DRMPanelFeatureID> panel_feature_property_map_ {};
+  FieldFd left_field_fds_;
+  FieldFd right_field_fds_;
+  PanelShiftFd left_panel_shifts_;
+  PanelShiftFd right_panel_shifts_;
 };
 
 }  // namespace sdm
