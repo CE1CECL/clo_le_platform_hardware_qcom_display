@@ -194,9 +194,18 @@ DisplayError DisplayBase::Init() {
   // ColorManager supported for built-in display.
   if (kBuiltIn == display_type_) {
     DppsControlInterface *dpps_intf = comp_manager_->GetDppsControlIntf();
-    color_mgr_ = ColorManagerProxy::CreateColorManagerProxy(display_type_, hw_intf_,
-                                                            display_attributes_, hw_panel_info_,
-                                                            dpps_intf, this);
+    ColorMgrFactoryIntf *color_mgr_factory_intf;
+
+    color_mgr_factory_intf = GetColorMgrFactoryIntf();
+
+    color_mgr_intf_ = color_mgr_factory_intf->CreateColorManagerIntf(display_type_, hw_intf_,
+                                                                  display_attributes_,
+                                                                  hw_panel_info_, dpps_intf,
+                                                                  this, hw_resource_info_);
+
+    if (color_mgr_intf_) {
+      DLOGV("Successfully: created color manager intf");
+    }
   }
 
   error = comp_manager_->RegisterDisplay(display_id_, display_type_, display_attributes_,
@@ -443,8 +452,8 @@ DisplayError DisplayBase::ConfigureCwb(LayerStack *layer_stack) {
 
     // Config dither data
     cwb_config_->dither_info = nullptr;
-    if (cwb_config_->tap_point != CwbTapPoint::kLmTapPoint && color_mgr_) {
-      error = color_mgr_->ConfigureCWBDither(cwb_config_, false);
+    if (cwb_config_->tap_point != CwbTapPoint::kLmTapPoint && color_mgr_intf_) {
+      error = color_mgr_intf_->ConfigureCWBDither(cwb_config_, false);
       if (error != kErrorNone) {
         DLOGE("CWB dither config failed, error %d", error);
       }
@@ -481,8 +490,8 @@ DisplayError DisplayBase::ConfigureCwb(LayerStack *layer_stack) {
     }
   } else if (cwb_config_) {  // CWB isn't requested in the current draw cycle.
     // Release dither data
-    if (color_mgr_) {
-      error = color_mgr_->ConfigureCWBDither(cwb_config_, true);
+    if (color_mgr_intf_) {
+      error = color_mgr_intf_->ConfigureCWBDither(cwb_config_, true);
       if (error != kErrorNone) {
         DLOGE("Release dither data failed.");
       }
@@ -617,7 +626,8 @@ DisplayError DisplayBase::ValidateGPUTargetParams() {
 bool DisplayBase::IsValidateNeeded() {
   // This api checks on special cases for which Validate call may be needed.
   if (pu_pending_ && partial_update_control_ && !disable_pu_one_frame_ &&
-      !disable_pu_on_dest_scaler_ && !(color_mgr_ && color_mgr_->NeedsPartialUpdateDisable())) {
+      !disable_pu_on_dest_scaler_ && !(color_mgr_intf_ &&
+                                          color_mgr_intf_->NeedsPartialUpdateDisable())) {
     // If a PU request is pending and PU is enabled for the current frame,
     // then prevent Skip Validate in order to recalculate PU.
     pu_pending_ = false;
@@ -706,20 +716,20 @@ DisplayError DisplayBase::Prepare(LayerStack *layer_stack) {
     return error;
   }
 
-  if (color_mgr_) {
-    color_mgr_->Prepare();
+  if (color_mgr_intf_) {
+    color_mgr_intf_->Prepare();
     // apply pending DE config
     PPPendingParams pending_action;
     PPDisplayAPIPayload req_payload;
     pending_action.action = kGetDetailedEnhancerData;
     pending_action.params = NULL;
-    error = color_mgr_->ColorSVCRequestRoute(req_payload, NULL, &pending_action);
+    error = color_mgr_intf_->ColorSVCRequestRoute(req_payload, NULL, &pending_action);
     if (!error && pending_action.action == kConfigureDetailedEnhancer) {
       error = SetHWDetailedEnhancerConfig(pending_action.params);
     }
   }
 
-  if (color_mgr_ && color_mgr_->NeedsPartialUpdateDisable()) {
+  if (color_mgr_intf_ && color_mgr_intf_->NeedsPartialUpdateDisable()) {
     DisablePartialUpdateOneFrameInternal();
   }
   // TODO(user): Temporary changes, to be removed when DRM driver supports
@@ -763,8 +773,8 @@ DisplayError DisplayBase::Prepare(LayerStack *layer_stack) {
     }
   }
 
-  if (color_mgr_)
-    color_mgr_->Validate(&disp_layer_stack_);
+  if (color_mgr_intf_)
+    color_mgr_intf_->Validate(&disp_layer_stack_);
 
   comp_manager_->PostPrepare(display_comp_ctx_, &disp_layer_stack_);
 
@@ -1255,8 +1265,8 @@ DisplayError DisplayBase::SetUpCommit(LayerStack *layer_stack) {
 
   // check if feature list cache is dirty and pending.
   // If dirty, need program to hardware blocks.
-  if (color_mgr_)
-    error = color_mgr_->Commit();
+  if (color_mgr_intf_)
+    error = color_mgr_intf_->Commit();
   if (error != kErrorNone) {  // won't affect this execution path.
     DLOGW("ColorManager::Commit(...) isn't working");
   }
@@ -2027,8 +2037,8 @@ DisplayError DisplayBase::ColorSVCRequestRoute(const PPDisplayAPIPayload &in_pay
                                                PPDisplayAPIPayload *out_payload,
                                                PPPendingParams *pending_action) {
   ClientLock lock(disp_mutex_);
-  if (color_mgr_)
-    return color_mgr_->ColorSVCRequestRoute(in_payload, out_payload, pending_action);
+  if (color_mgr_intf_)
+    return color_mgr_intf_->ColorSVCRequestRoute(in_payload, out_payload, pending_action);
   else
     return kErrorParameters;
 }
@@ -2039,7 +2049,7 @@ DisplayError DisplayBase::GetColorModeCount(uint32_t *mode_count) {
     return kErrorParameters;
   }
 
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
 
@@ -2058,7 +2068,7 @@ DisplayError DisplayBase::GetColorModes(uint32_t *mode_count,
     return kErrorParameters;
   }
 
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
   uint32_t i = 0;
@@ -2077,7 +2087,7 @@ DisplayError DisplayBase::GetColorModeAttr(const std::string &color_mode, AttrVa
     return kErrorParameters;
   }
 
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
 
@@ -2093,7 +2103,7 @@ DisplayError DisplayBase::GetColorModeAttr(const std::string &color_mode, AttrVa
 
 DisplayError DisplayBase::SetColorMode(const std::string &color_mode) {
   ClientLock lock(disp_mutex_);
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
 
@@ -2169,13 +2179,13 @@ DisplayError DisplayBase::SetColorModeInternal(const std::string &color_mode,
     return kErrorNotSupported;
   }
 
-  error = color_mgr_->ColorMgrSetMode(sde_display_mode->id);
+  error = color_mgr_intf_->ColorMgrSetMode(sde_display_mode->id);
   if (error != kErrorNone) {
     DLOGE("Failed for mode id = %d", sde_display_mode->id);
     return error;
   }
 
-  error = color_mgr_->ColorMgrSetModeWithRenderIntent(sde_display_mode->id, pt, render_intent);
+  error = color_mgr_intf_->ColorMgrSetModeWithRenderIntent(sde_display_mode->id, pt, render_intent);
   if (error != kErrorNone) {
     DLOGE("Failed for mode id = %d", sde_display_mode->id);
     return error;
@@ -2224,7 +2234,7 @@ bool DisplayBase::IsSupportColorModeAttribute(const std::string &color_mode) {
 
 DisplayError DisplayBase::SetColorTransform(const uint32_t length, const double *color_transform) {
   ClientLock lock(disp_mutex_);
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
 
@@ -2232,7 +2242,7 @@ DisplayError DisplayBase::SetColorTransform(const uint32_t length, const double 
     return kErrorParameters;
   }
 
-  DisplayError error = color_mgr_->ColorMgrSetColorTransform(length, color_transform);
+  DisplayError error = color_mgr_intf_->ColorMgrSetColorTransform(length, color_transform);
   if (error) {
     return error;
   }
@@ -2247,12 +2257,12 @@ DisplayError DisplayBase::GetDefaultColorMode(std::string *color_mode) {
     return kErrorParameters;
   }
 
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
 
   int32_t default_id = kInvalidModeId;
-  DisplayError error = color_mgr_->ColorMgrGetDefaultModeID(&default_id);
+  DisplayError error = color_mgr_intf_->ColorMgrGetDefaultModeID(&default_id);
   if (error != kErrorNone) {
     DLOGE("Failed for get default color mode id");
     return error;
@@ -2271,8 +2281,8 @@ DisplayError DisplayBase::GetDefaultColorMode(std::string *color_mode) {
 DisplayError DisplayBase::ApplyDefaultDisplayMode() {
   ClientLock lock(disp_mutex_);
   DisplayError error = kErrorNone;
-  if (color_mgr_) {
-    error = color_mgr_->ApplyDefaultDisplayMode();
+  if (color_mgr_intf_) {
+    error = color_mgr_intf_->ApplyDefaultDisplayMode();
     // Apply default mode failed
     if (error != kErrorNone) {
       DLOGI("default mode not found");
@@ -2976,11 +2986,11 @@ void DisplayBase::PostCommitLayerParams() {
 }
 
 DisplayError DisplayBase::InitializeColorModes() {
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
 
-  DisplayError error = color_mgr_->ColorMgrGetNumOfModes(&num_color_modes_);
+  DisplayError error = color_mgr_intf_->ColorMgrGetNumOfModes(&num_color_modes_);
   if (error != kErrorNone || !num_color_modes_) {
     DLOGV_IF(kTagQDCM, "GetNumModes failed = %d count = %d", error, num_color_modes_);
     return kErrorNotSupported;
@@ -2990,7 +3000,7 @@ DisplayError DisplayBase::InitializeColorModes() {
   if (!color_modes_.size()) {
     color_modes_.resize(num_color_modes_);
 
-    DisplayError error = color_mgr_->ColorMgrGetModes(&num_color_modes_, color_modes_.data());
+    DisplayError error = color_mgr_intf_->ColorMgrGetModes(&num_color_modes_, color_modes_.data());
     if (error != kErrorNone) {
       color_modes_.clear();
       DLOGE("Failed");
@@ -3013,7 +3023,7 @@ DisplayError DisplayBase::InitializeColorModes() {
       }
 
       var.clear();
-      error = color_mgr_->ColorMgrGetModeInfo(color_modes_[i].id, &var);
+      error = color_mgr_intf_->ColorMgrGetModeInfo(color_modes_[i].id, &var);
       if (error != kErrorNone) {
         DLOGE("Failed for get attributes of mode_id = %d", color_modes_[i].id);
         continue;
@@ -3177,9 +3187,9 @@ void DisplayBase::ClearColorInfo() {
   color_mode_attr_map_.clear();
   color_modes_cs_.clear();
 
-  if (color_mgr_) {
-    delete color_mgr_;
-    color_mgr_ = NULL;
+  if (color_mgr_intf_) {
+    delete color_mgr_intf_;
+    color_mgr_intf_ = NULL;
   }
 }
 
@@ -3420,8 +3430,8 @@ DisplayError DisplayBase::colorSamplingOff() {
 }
 
 bool DisplayBase::GameEnhanceSupported() {
-  if (color_mgr_) {
-    return color_mgr_->GameEnhanceSupported();
+  if (color_mgr_intf_) {
+    return color_mgr_intf_->GameEnhanceSupported();
   }
   return false;
 }

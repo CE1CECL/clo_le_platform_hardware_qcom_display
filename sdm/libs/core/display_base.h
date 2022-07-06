@@ -366,7 +366,7 @@ class DisplayBase : public DisplayInterface {
   bool vsync_enable_ = false;
   uint32_t max_mixer_stages_ = 0;
   HWInfoInterface *hw_info_intf_ = NULL;
-  ColorManagerProxy *color_mgr_ = NULL;  // each display object owns its ColorManagerProxy
+  ColorManagerIntf *color_mgr_intf_ = NULL;
   bool partial_update_control_ = true;
   HWEventsInterface *hw_events_intf_ = NULL;
   bool disable_pu_one_frame_ = false;
