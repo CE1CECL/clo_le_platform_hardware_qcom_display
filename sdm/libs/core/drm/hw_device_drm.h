@@ -205,6 +205,12 @@ class HWDeviceDRM : public HWInterface {
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) {
     return kErrorNotSupported;
   }
+  virtual DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config) {
+    return kErrorNotSupported;
+  }
+  virtual DisplayError SetPixelShift(uint32_t eye, PixelShiftConfig &config) {
+    return kErrorNotSupported;
+  }
 
   enum {
     kHWEventVSync,

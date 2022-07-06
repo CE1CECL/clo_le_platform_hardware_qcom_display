@@ -27,6 +27,42 @@ OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted (subject to the limitations in the
+ * disclaimer below) provided that the following conditions are met:
+ *
+ *    * Redistributions of source code must retain the above copyright
+ *      notice, this list of conditions and the following disclaimer.
+ *
+ *    * Redistributions in binary form must reproduce the above
+ *      copyright notice, this list of conditions and the following
+ *      disclaimer in the documentation and/or other materials provided
+ *      with the distribution.
+ *
+ *    * Neither the name of Qualcomm Innovation Center, Inc. nor the names of its
+ *      contributors may be used to endorse or promote products derived
+ *      from this software without specific prior written permission.
+ *
+ * NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE
+ * GRANTED BY THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT
+ * HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+ * WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ * IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ * ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ * DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+ * GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ * INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+ * IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ * OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #include <fcntl.h>
 #include <display/drm/sde_drm.h>
 #include <utils/debug.h>
@@ -71,8 +107,28 @@ DisplayError HWPeripheralDRM::Init() {
 
   PopulateBitClkRates();
   CreatePanelFeaturePropertyMap();
+  InitCalibrationNodes();
 
   return kErrorNone;
+}
+
+DisplayError HWPeripheralDRM::Deinit() {
+  Sys::close_(left_field_fds_.r_fd);
+  Sys::close_(left_field_fds_.g_fd);
+  Sys::close_(left_field_fds_.b_fd);
+  Sys::close_(right_field_fds_.r_fd);
+  Sys::close_(right_field_fds_.g_fd);
+  Sys::close_(right_field_fds_.b_fd);
+  Sys::close_(left_panel_shifts_.l_fd);
+  Sys::close_(left_panel_shifts_.t_fd);
+  Sys::close_(left_panel_shifts_.r_fd);
+  Sys::close_(left_panel_shifts_.b_fd);
+  Sys::close_(right_panel_shifts_.l_fd);
+  Sys::close_(right_panel_shifts_.t_fd);
+  Sys::close_(right_panel_shifts_.r_fd);
+  Sys::close_(right_panel_shifts_.b_fd);
+
+  return HWDeviceDRM::Deinit();
 }
 
 void HWPeripheralDRM::InitDestScaler() {
@@ -965,6 +1021,136 @@ DisplayError HWPeripheralDRM::GetQsyncFps(uint32_t *qsync_fps) {
   }
 
   return kErrorNotSupported;
+}
+
+DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, IlluminationConfig &config) {
+  DTRACE_SCOPED();
+  DisplayError error = kErrorNone;
+  std::string led_path = (eye == 0) ? kPathLeftEyeIllumination : kPathRightEyeIllumination;
+  std::string red_led_node = led_path + "red_led";
+  std::string green_led_node = led_path + "green_led";
+  std::string blue_led_node = led_path + "blue_led";
+  int32_t &r_fd = (eye == 0) ? left_field_fds_.r_fd : right_field_fds_.r_fd;
+  int32_t &g_fd = (eye == 0) ? left_field_fds_.g_fd : right_field_fds_.g_fd;
+  int32_t &b_fd = (eye == 0) ? left_field_fds_.b_fd : right_field_fds_.b_fd;
+
+  error = WriteToNode(red_led_node, r_fd,  config.r_value);
+  if (error != kErrorNone) {
+    return error;
+  }
+
+  error = WriteToNode(green_led_node, g_fd, config.g_value);
+  if (error != kErrorNone) {
+    return error;
+  }
+
+  error = WriteToNode(blue_led_node, b_fd, config.b_value);
+  if (error != kErrorNone) {
+    return error;
+  }
+
+  return kErrorNone;
+}
+
+DisplayError HWPeripheralDRM::SetPixelShift(uint32_t eye, PixelShiftConfig &config) {
+  DisplayError error = kErrorNone;
+
+  std::string panel_shift = (eye == 0) ? kPathLeftEyePanelShift : kPathRightEyePanelShift;
+  std::string left_shift_node = panel_shift + "left";
+  std::string top_shift_node = panel_shift + "top";
+  std::string right_shift_node = panel_shift + "right";
+  std::string bottom_shift_node = panel_shift + "bottom";
+
+  int32_t &left_shift_fd = (eye == 0) ? left_panel_shifts_.l_fd : right_panel_shifts_.l_fd;
+  int32_t &top_shift_fd = (eye == 0) ? left_panel_shifts_.t_fd : right_panel_shifts_.t_fd;
+  int32_t &right_shift_fd = (eye == 0) ? left_panel_shifts_.r_fd : right_panel_shifts_.r_fd;
+  int32_t &bottom_shift_fd = (eye == 0) ? left_panel_shifts_.b_fd : right_panel_shifts_.b_fd;
+
+  error = WriteToNode(left_shift_node, left_shift_fd, config.shift_left);
+  if (error != kErrorNone) {
+    return error;
+  }
+
+  error = WriteToNode(top_shift_node, top_shift_fd, config.shift_top);
+  if (error != kErrorNone) {
+    return error;
+  }
+
+  error = WriteToNode(right_shift_node, right_shift_fd, config.shift_right);
+  if (error != kErrorNone) {
+    return error;
+  }
+
+  error = WriteToNode(bottom_shift_node, bottom_shift_fd, config.shift_bottom);
+  if (error != kErrorNone) {
+    return error;
+  }
+
+  return kErrorNone;
+}
+
+DisplayError HWPeripheralDRM::WriteToNode(std::string node_name, int32_t &fd, uint32_t data) {
+  if (fd < 0) {
+    fd = Sys::open_(node_name.c_str(), O_RDWR);
+    if (fd < 0) {
+      DLOGW("Failed to open node %s, error = %s", node_name.c_str(), strerror(errno));
+      return kErrorFileDescriptor;
+    }
+  }
+
+  char buffer[kMaxSysfsCommandLength] = {0};
+  int32_t bytes = snprintf(buffer, kMaxSysfsCommandLength, "%d\n", data);
+  ssize_t ret = Sys::pwrite_(fd, buffer, static_cast<size_t>(bytes), 0);
+  if (ret <= 0) {
+    DLOGW("Failed to write to node = %s, error = %s ", node_name.c_str(), strerror(errno));
+    return kErrorHardware;
+  }
+
+  DLOGI_IF(kTagDriverConfig, "Write success node_name = %s fd:%d data:%d", node_name.c_str(),
+                              fd, data);
+  return kErrorNone;
+}
+
+int32_t HWPeripheralDRM::OpenNode(std::string node_name) {
+  int32_t fd = Sys::open_(node_name.c_str(), O_RDWR);
+  if (fd < 0) {
+    DLOGW("Failed to open the node %s", node_name.c_str());
+    return -1;
+  }
+  DLOGI_IF(kTagDriverConfig, "Open success node_name = %s fd:%d", node_name.c_str(), fd);
+  return fd;
+}
+
+void HWPeripheralDRM::InitCalibrationNodes() {
+  for (int eye = 0; eye < 2; eye++) {
+    std::string led_path = (eye == 0) ? kPathLeftEyeIllumination : kPathRightEyeIllumination;
+    std::string red_led_node = led_path + "red_led";
+    std::string green_led_node = led_path + "green_led";
+    std::string blue_led_node = led_path + "blue_led";
+
+    std::string panel_shift = (eye == 0) ? kPathLeftEyePanelShift : kPathRightEyePanelShift;
+    std::string left_shift_node = panel_shift + "left";
+    std::string top_shift_node = panel_shift + "top";
+    std::string right_shift_node = panel_shift + "right";
+    std::string bottom_shift_node = panel_shift + "bottom";
+
+    int32_t &r_fd = (eye == 0) ? left_field_fds_.r_fd : right_field_fds_.r_fd;
+    int32_t &g_fd = (eye == 0) ? left_field_fds_.g_fd : right_field_fds_.g_fd;
+    int32_t &b_fd = (eye == 0) ? left_field_fds_.b_fd : right_field_fds_.b_fd;
+    int32_t &left_shift_fd = (eye == 0) ? left_panel_shifts_.l_fd : right_panel_shifts_.l_fd;
+    int32_t &top_shift_fd = (eye == 0) ? left_panel_shifts_.t_fd : right_panel_shifts_.t_fd;
+    int32_t &right_shift_fd = (eye == 0) ? left_panel_shifts_.r_fd : right_panel_shifts_.r_fd;
+    int32_t &bottom_shift_fd = (eye == 0) ? left_panel_shifts_.b_fd : right_panel_shifts_.b_fd;
+
+    r_fd = OpenNode(red_led_node);
+    g_fd = OpenNode(green_led_node);
+    b_fd = OpenNode(blue_led_node);
+    left_shift_fd = OpenNode(left_shift_node);
+    top_shift_fd = OpenNode(top_shift_node);
+    right_shift_fd = OpenNode(right_shift_node);
+    bottom_shift_fd = OpenNode(bottom_shift_node);
+  }
+
 }
 
 }  // namespace sdm
