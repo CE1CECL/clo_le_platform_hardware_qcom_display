@@ -855,7 +855,7 @@ DisplayError CompManager::SetBacklightLevel(Handle display_ctx,
                                   backlight_level);
 }
 
-DisplayError CompManager::GetIllumination(uint32_t eye, IlluminationConfig &in_config,
+DisplayError CompManager::GetIllumination(uint32_t eye, const IlluminationConfig &in_config,
                                           IlluminationConfig *out_config) {
   resource_intf_->Perform(ResourceInterface::kCmdGetEyeIlluminance, eye, in_config, out_config);
 

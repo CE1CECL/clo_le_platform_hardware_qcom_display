@@ -814,7 +814,6 @@ void HWDeviceDRM::UpdateDisplayAttributesForFSC(HWDisplayAttributes *display_att
   display_attributes->v_back_porch *= display_attributes->num_fsc_fields;
   display_attributes->v_total *= display_attributes->num_fsc_fields;
   display_attributes->h_total /= display_attributes->num_fsc_fields;
-
 }
 
 void HWDeviceDRM::PopulateHWPanelInfo() {

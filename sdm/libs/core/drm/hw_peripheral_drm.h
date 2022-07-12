@@ -130,8 +130,8 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   virtual DisplayError SetBLScale(uint32_t level);
   virtual DisplayError EnableSelfRefresh();
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config);
-  virtual DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config);
-  virtual DisplayError SetPixelShift(uint32_t eye, PixelShiftConfig &config);
+  virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config);
+  virtual DisplayError SetPixelShift(uint32_t eye, const PixelShiftConfig &config);
 
  private:
   void InitDestScaler();
@@ -146,7 +146,7 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   void SetSelfRefreshState();
   void SetVMReqState();
   void ResetPropertyCache();
-  DisplayError WriteToNode(std::string node_name, int32_t &fd, uint32_t data);
+  DisplayError WriteToNode(std::string node_name, int32_t *fd, uint32_t data);
   void InitCalibrationNodes();
   int32_t OpenNode(std::string node_name);
 

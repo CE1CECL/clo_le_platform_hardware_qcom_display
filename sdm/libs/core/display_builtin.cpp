@@ -2263,7 +2263,7 @@ DisplayError DisplayBuiltIn::SetAlternateDisplayConfig(uint32_t *alt_config) {
   return error;
 }
 
-DisplayError DisplayBuiltIn::SetIllumination(uint32_t eye, IlluminationConfig &config) {
+DisplayError DisplayBuiltIn::SetIllumination(uint32_t eye, const IlluminationConfig &config) {
   DisplayError error = kErrorNone;
   IlluminationConfig out_config;
   IlluminationConfig &cached_config = (eye == left_eye) ? left_illum_data_ : right_illum_data_;

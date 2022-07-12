@@ -253,7 +253,7 @@ class DisplayBase : public DisplayInterface {
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) {
     return kErrorNotSupported;
   }
-  virtual DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config) {
+  virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) {
     return kErrorNotSupported;
   }
 
