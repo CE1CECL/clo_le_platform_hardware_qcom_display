@@ -1225,8 +1225,9 @@ DisplayError DisplayBase::SetUpCommit(LayerStack *layer_stack) {
   disp_layer_stack_.info.retire_fence_offset = retire_fence_offset_;
   // Regiser for power events on first cycle in unified draw.
   // Need to get power On event for fsc display to set calibration data
+  // TODO(user): Need to add condition based on draw_method_ and remove fsc.
   if ((first_cycle_ && (draw_method_ != kDrawDefault) && (display_type_ != kVirtual)) ||
-      display_attributes_.fsc_panel) {
+      (first_cycle_ && display_attributes_.fsc_panel)) {
     DLOGI("Registering for power events");
     hw_events_intf_->SetEventState(HWEvent::POWER_EVENT, true);
   }
