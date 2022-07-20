@@ -146,7 +146,7 @@ class CompManager {
   void NeedsValidate(Handle display_ctx, bool *needs_validate);
   DisplayError SetBacklightLevel(Handle display_ctx, const uint32_t &backlight_level);
   DisplayError GetHDR10PlusCapability(bool *hdr_plus_support);
-  DisplayError GetIllumination(uint32_t eye, IlluminationConfig &in_config,
+  DisplayError GetIllumination(uint32_t eye, const IlluminationConfig &in_config,
                                IlluminationConfig *out_config);
   DisplayError GetPixelShiftData(std::vector<PixelShiftConfig> *pixel_shift_config);
 

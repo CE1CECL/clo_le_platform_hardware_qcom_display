@@ -161,7 +161,7 @@ CleanupOnError:
 DisplayError CoreImpl::Deinit() {
   SCOPE_LOCK(locker_);
 
-  // TODO: WA, planning to remove ColorManager
+  // TODO(rkyatham): WA, planning to remove ColorManager
   // ColorManagerProxy::Deinit();
 
   comp_mgr_.Deinit();
