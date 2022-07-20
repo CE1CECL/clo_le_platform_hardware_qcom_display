@@ -563,6 +563,9 @@ void DRMPlane::GetTypeInfo(const PropertyMap &prop_map) {
   }
 
   char *fmt_str = new char[blob->length + 1];
+  if (fmt_str == nullptr) {
+    return;
+  }
   memcpy (fmt_str, blob->data, blob->length);
   fmt_str[blob->length] = '\0';
 
