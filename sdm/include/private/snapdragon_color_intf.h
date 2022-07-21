@@ -1,6 +1,8 @@
 /*
 * Copyright (c) 2019-2021, The Linux Foundation. All rights reserved.
 *
+* Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+*
 * Redistribution and use in source and binary forms, with or without
 * modification, are permitted provided that the following conditions are
 * met:
@@ -37,8 +39,8 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include <display_color_processing.h>
-#include <color_metadata.h>
+#include <display_color_processing.h> // NOLINT
+#include <color_metadata.h> // NOLINT
 
 namespace snapdragoncolor {
 
