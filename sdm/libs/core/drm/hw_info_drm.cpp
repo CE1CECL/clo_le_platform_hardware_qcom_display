@@ -128,7 +128,15 @@ DisplayError HWInfoDRM::Init() {
       return kErrorCriticalResource;
     }
     drm_master->GetHandle(&dev_fd);
-    DRMLibLoader::GetInstance()->FuncGetDRMManager()(dev_fd, &drm_mgr_intf_);
+
+    DRMLibLoader *drm_lib_loader = DRMLibLoader::GetInstance();
+    if (!drm_lib_loader) {
+      DLOGE("Failed to acquire DRMLibLoader instance");
+      DRMMaster::DestroyInstance(card_id_);
+      return kErrorCriticalResource;
+    }
+    if (drm_lib_loader->FuncGetDRMManager())
+      drm_lib_loader->FuncGetDRMManager()(dev_fd, &drm_mgr_intf_);
     if (!drm_mgr_intf_) {
       DRMLibLoader::Destroy();
       DRMMaster::DestroyInstance(card_id_);
@@ -150,7 +158,9 @@ void HWInfoDRM::Deinit() {
   }
 
   if (drm_mgr_intf_) {
-    DRMLibLoader::GetInstance()->FuncDestroyDRMManager()();
+    DRMLibLoader *drm_lib_loader = DRMLibLoader::GetInstance();
+    if (drm_lib_loader && (drm_lib_loader->FuncDestroyDRMManager()))
+      drm_lib_loader->FuncDestroyDRMManager()();
     drm_mgr_intf_ = nullptr;
   }
 
@@ -852,6 +862,7 @@ DisplayError HWInfoDRM::GetDisplaysStatus(HWDisplaysInfo *hw_displays_info) {
     hw_info.is_connected = iter.second.is_connected ? 1 : 0;
     hw_info.is_primary = iter.second.is_primary ? 1 : 0;
     hw_info.is_wb_ubwc_supported = iter.second.is_wb_ubwc_supported;
+    hw_info.display_type_id = iter.second.type_id;
     if (hw_info.display_id >= 0) {
       (*hw_displays_info)[hw_info.display_id] = hw_info;
     }
