@@ -3816,7 +3816,6 @@ void DisplayBase::PrepareForAsyncTransition() {
 }
 
 void DisplayBase::NotifyCwbDone(int32_t status, const LayerBuffer& buffer) {
-  ClientLock lock(disp_mutex_);
   event_handler_->NotifyCwbDone(status, buffer);
 }
 
