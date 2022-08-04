@@ -116,6 +116,7 @@ DisplayError CoreImpl::Deinit() {
 
   comp_mgr_.Deinit();
   HWInfoInterface::Destroy(hw_info_intf_);
+  destroy_extension_intf_(extension_intf_);
 
   return kErrorNone;
 }
