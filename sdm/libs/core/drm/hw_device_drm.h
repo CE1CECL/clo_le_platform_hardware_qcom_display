@@ -205,10 +205,10 @@ class HWDeviceDRM : public HWInterface {
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) {
     return kErrorNotSupported;
   }
-  virtual DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config) {
+  virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) {
     return kErrorNotSupported;
   }
-  virtual DisplayError SetPixelShift(uint32_t eye, PixelShiftConfig &config) {
+  virtual DisplayError SetPixelShift(uint32_t eye, const PixelShiftConfig &config) {
     return kErrorNotSupported;
   }
 
@@ -360,6 +360,7 @@ class HWDeviceDRM : public HWInterface {
 
  private:
   void GetCWBCapabilities();
+  void UpdateDisplayAttributesForFSC(HWDisplayAttributes *display_attributes);
 
   std::string interface_str_ = "DSI";
   bool resolution_switch_enabled_ = false;

@@ -1259,7 +1259,7 @@ class DisplayInterface {
 
     @return \link DisplayError \endlink
   */
-  virtual DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config) = 0;
+  virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) = 0;
 
  protected:
   virtual ~DisplayInterface() { }

@@ -183,8 +183,8 @@ class HWInterface {
   virtual void FlushConcurrentWriteback() = 0;
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) = 0;
   virtual DisplayError GetQsyncFps(uint32_t *qsync_fps) = 0;
-  virtual DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config) = 0;
-  virtual DisplayError SetPixelShift(uint32_t eye, PixelShiftConfig &config) = 0;
+  virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) = 0;
+  virtual DisplayError SetPixelShift(uint32_t eye, const PixelShiftConfig &config) = 0;
 
  protected:
   virtual ~HWInterface() { }

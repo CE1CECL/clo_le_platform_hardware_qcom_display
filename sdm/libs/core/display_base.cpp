@@ -1225,8 +1225,9 @@ DisplayError DisplayBase::SetUpCommit(LayerStack *layer_stack) {
   disp_layer_stack_.info.retire_fence_offset = retire_fence_offset_;
   // Regiser for power events on first cycle in unified draw.
   // Need to get power On event for fsc display to set calibration data
+  // TODO(user): Need to add condition based on draw_method_ and remove fsc.
   if ((first_cycle_ && (draw_method_ != kDrawDefault) && (display_type_ != kVirtual)) ||
-      display_attributes_.fsc_panel) {
+      (first_cycle_ && display_attributes_.fsc_panel)) {
     DLOGI("Registering for power events");
     hw_events_intf_->SetEventState(HWEvent::POWER_EVENT, true);
   }
@@ -1386,7 +1387,7 @@ DisplayError DisplayBase::PostCommit(HWLayersInfo *hw_layers_info) {
 
   CacheFrameBuffer();
 
-  // TODO: Need to clean up and add generic logic
+  // TODO(avdheshs): Need to clean up and add generic logic
   if (!display_attributes_.fsc_panel) {
     for (auto &hw_layer : disp_layer_stack_.info.hw_layers) {
       CloseFd(&hw_layer.input_buffer.planes[0].fd);

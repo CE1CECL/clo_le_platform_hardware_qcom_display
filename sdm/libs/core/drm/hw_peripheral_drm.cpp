@@ -1023,7 +1023,7 @@ DisplayError HWPeripheralDRM::GetQsyncFps(uint32_t *qsync_fps) {
   return kErrorNotSupported;
 }
 
-DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, IlluminationConfig &config) {
+DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, const IlluminationConfig &config) {
   DTRACE_SCOPED();
   DisplayError error = kErrorNone;
   std::string led_path = (eye == 0) ? kPathLeftEyeIllumination : kPathRightEyeIllumination;
@@ -1034,17 +1034,17 @@ DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, IlluminationConfig &
   int32_t &g_fd = (eye == 0) ? left_field_fds_.g_fd : right_field_fds_.g_fd;
   int32_t &b_fd = (eye == 0) ? left_field_fds_.b_fd : right_field_fds_.b_fd;
 
-  error = WriteToNode(red_led_node, r_fd,  config.r_value);
+  error = WriteToNode(red_led_node, &r_fd,  config.r_value);
   if (error != kErrorNone) {
     return error;
   }
 
-  error = WriteToNode(green_led_node, g_fd, config.g_value);
+  error = WriteToNode(green_led_node, &g_fd, config.g_value);
   if (error != kErrorNone) {
     return error;
   }
 
-  error = WriteToNode(blue_led_node, b_fd, config.b_value);
+  error = WriteToNode(blue_led_node, &b_fd, config.b_value);
   if (error != kErrorNone) {
     return error;
   }
@@ -1052,7 +1052,7 @@ DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, IlluminationConfig &
   return kErrorNone;
 }
 
-DisplayError HWPeripheralDRM::SetPixelShift(uint32_t eye, PixelShiftConfig &config) {
+DisplayError HWPeripheralDRM::SetPixelShift(uint32_t eye, const PixelShiftConfig &config) {
   DisplayError error = kErrorNone;
 
   std::string panel_shift = (eye == 0) ? kPathLeftEyePanelShift : kPathRightEyePanelShift;
@@ -1066,22 +1066,22 @@ DisplayError HWPeripheralDRM::SetPixelShift(uint32_t eye, PixelShiftConfig &conf
   int32_t &right_shift_fd = (eye == 0) ? left_panel_shifts_.r_fd : right_panel_shifts_.r_fd;
   int32_t &bottom_shift_fd = (eye == 0) ? left_panel_shifts_.b_fd : right_panel_shifts_.b_fd;
 
-  error = WriteToNode(left_shift_node, left_shift_fd, config.shift_left);
+  error = WriteToNode(left_shift_node, &left_shift_fd, config.shift_left);
   if (error != kErrorNone) {
     return error;
   }
 
-  error = WriteToNode(top_shift_node, top_shift_fd, config.shift_top);
+  error = WriteToNode(top_shift_node, &top_shift_fd, config.shift_top);
   if (error != kErrorNone) {
     return error;
   }
 
-  error = WriteToNode(right_shift_node, right_shift_fd, config.shift_right);
+  error = WriteToNode(right_shift_node, &right_shift_fd, config.shift_right);
   if (error != kErrorNone) {
     return error;
   }
 
-  error = WriteToNode(bottom_shift_node, bottom_shift_fd, config.shift_bottom);
+  error = WriteToNode(bottom_shift_node, &bottom_shift_fd, config.shift_bottom);
   if (error != kErrorNone) {
     return error;
   }
@@ -1089,10 +1089,10 @@ DisplayError HWPeripheralDRM::SetPixelShift(uint32_t eye, PixelShiftConfig &conf
   return kErrorNone;
 }
 
-DisplayError HWPeripheralDRM::WriteToNode(std::string node_name, int32_t &fd, uint32_t data) {
-  if (fd < 0) {
-    fd = Sys::open_(node_name.c_str(), O_RDWR);
-    if (fd < 0) {
+DisplayError HWPeripheralDRM::WriteToNode(std::string node_name, int32_t *fd, uint32_t data) {
+  if (*fd < 0) {
+    *fd = Sys::open_(node_name.c_str(), O_RDWR);
+    if (*fd < 0) {
       DLOGW("Failed to open node %s, error = %s", node_name.c_str(), strerror(errno));
       return kErrorFileDescriptor;
     }
@@ -1100,7 +1100,7 @@ DisplayError HWPeripheralDRM::WriteToNode(std::string node_name, int32_t &fd, ui
 
   char buffer[kMaxSysfsCommandLength] = {0};
   int32_t bytes = snprintf(buffer, kMaxSysfsCommandLength, "%d\n", data);
-  ssize_t ret = Sys::pwrite_(fd, buffer, static_cast<size_t>(bytes), 0);
+  ssize_t ret = Sys::pwrite_(*fd, buffer, static_cast<size_t>(bytes), 0);
   if (ret <= 0) {
     DLOGW("Failed to write to node = %s, error = %s ", node_name.c_str(), strerror(errno));
     return kErrorHardware;
@@ -1150,7 +1150,6 @@ void HWPeripheralDRM::InitCalibrationNodes() {
     right_shift_fd = OpenNode(right_shift_node);
     bottom_shift_fd = OpenNode(bottom_shift_node);
   }
-
 }
 
 }  // namespace sdm

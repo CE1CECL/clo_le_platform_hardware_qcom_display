@@ -181,7 +181,7 @@ class DisplayBuiltIn : public DisplayBase, HWEventHandler, DppsPropIntf {
   DisplayError GetConfig(DisplayConfigFixedInfo *fixed_info) override;
   DisplayError PrePrepare(LayerStack *layer_stack) override;
   DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) override;
-  DisplayError SetIllumination(uint32_t eye, IlluminationConfig &config) override;
+  DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) override;
 
   // Implement the HWEventHandlers
   DisplayError VSync(int64_t timestamp) override;
