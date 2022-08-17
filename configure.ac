@@ -68,6 +68,8 @@ AC_CONFIG_FILES([ \
         libdebug/libdisplaydebug.pc \
         libmetadatahandler/Makefile \
         libmetadatahandler/libmetadatahandler.pc \
+        libvsynchandler/Makefile \
+        libvsynchandler/libvsynchandler.pc \
         libdrmutils/Makefile \
         libdrmutils/libdrmutils.pc \
         sde-drm/Makefile
