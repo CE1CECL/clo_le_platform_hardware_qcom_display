@@ -70,6 +70,7 @@
 #include <private/panel_feature_property_intf.h>
 #include <private/panel_feature_factory_intf.h>
 #include <string>
+#include <future>
 #include <vector>
 
 #include "display_base.h"
@@ -238,11 +239,14 @@ class DisplayBuiltIn : public DisplayBase, HWEventHandler, DppsPropIntf {
   DisplayError HandleDemuraLayer(LayerStack *layer_stack);
   void NotifyDppsHdrPresent(LayerStack *layer_stack);
   DisplayError SetPixelShiftData();
+  void ProgramCalibrationNodes();
+  void PollLedDriver();
+  void UpdateCalibration(DisplayState state);
 
   const uint32_t kPuTimeOutMs = 1000;
-  const uint32_t max_illumination = 255;
-  const uint32_t left_eye = 0;
-  const uint32_t right_eye = 1;
+  static const uint32_t kMaxIllumination = 255;
+  static const uint32_t kEyeLeft = 0;
+  static const uint32_t kEyeRight = 1;
   std::vector<HWEvent> event_list_;
   bool avr_prop_disabled_ = false;
   bool switch_to_cmd_ = false;
@@ -291,6 +295,7 @@ class DisplayBuiltIn : public DisplayBase, HWEventHandler, DppsPropIntf {
   bool qsync_enabled_ = false;
   IlluminationConfig left_illum_data_;
   IlluminationConfig right_illum_data_;
+  std::future<void> calibration_future_;
 };
 
 }  // namespace sdm

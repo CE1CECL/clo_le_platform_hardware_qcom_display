@@ -202,6 +202,10 @@ class HWDeviceDRM : public HWInterface {
   virtual DisplayError EnableSelfRefresh() { return kErrorNotSupported; }
   virtual DisplayError GetFeatureSupportStatus(const HWFeature feature, uint32_t *status);
   virtual void FlushConcurrentWriteback();
+  virtual bool IsSplashPresent(const std::vector<HWPipeCaps> &hw_pipes);
+  virtual DisplayError IsLedDriverUp(bool *is_led_driver_up) {
+    return kErrorNotSupported;
+  }
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) {
     return kErrorNotSupported;
   }
