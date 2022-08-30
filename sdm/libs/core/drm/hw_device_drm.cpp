@@ -151,6 +151,7 @@ using sde_drm::DRMMultiRectMode;
 using sde_drm::DRMCrtcInfo;
 using sde_drm::DRMCWbCaptureMode;
 using sde_drm::DRMCacheState;
+using sde_drm::DRMBufferMode;
 
 namespace sdm {
 
@@ -1528,7 +1529,7 @@ void HWDeviceDRM::SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_lay
             prefill_time = prefill_time ? (prefill_time - early_prefil) : 0;
             DLOGI_IF(kTagDriverConfig, "field:%d and prefill %" PRIu64 "\n", i, prefill_time);
             drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_TIME, pipe_id, prefill_time);
-
+            drm_atomic_intf_->Perform(DRMOps::PLANES_BUFFER_MODE, pipe_id, DRMBufferMode::SINGLE);
             // Set the cache type.
             if (i < hw_panel_info_.num_fsc_fields) {
               drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
