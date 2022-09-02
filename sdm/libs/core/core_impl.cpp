@@ -160,6 +160,12 @@ DisplayError CoreImpl::Deinit() {
   comp_mgr_.Deinit();
   HWInfoInterface::Destroy(hw_info_intf_);
 
+  DisplayError error = destroy_extension_intf_(extension_intf_);
+  if (error != kErrorNone) {
+    DLOGE("Unable to Destroy interface");
+    return error;
+  }
+
   return kErrorNone;
 }
 
