@@ -121,8 +121,8 @@ DisplayError DisplayBuiltIn::Init() {
     return error;
   }
 
-  if (color_mgr_) {
-    color_mgr_->ColorMgrGetStcModes(&stc_color_modes_);
+  if (color_mgr_intf_) {
+    color_mgr_intf_->ColorMgrGetStcModes(&stc_color_modes_);
   }
 
   if (hw_panel_info_.mode == kModeCommand && Debug::IsVideoModeEnabled()) {
@@ -264,8 +264,8 @@ DisplayError DisplayBuiltIn::PrePrepare(LayerStack *layer_stack) {
   }
 
   // Do not skip validate if needs update PP features.
-  if (color_mgr_) {
-    needs_validate_ |= color_mgr_->IsValidateNeeded();
+  if (color_mgr_intf_) {
+    needs_validate_ |= color_mgr_intf_->IsValidateNeeded();
   }
 
   error = DisplayBase::PrePrepare(layer_stack);
@@ -466,8 +466,8 @@ DisplayError DisplayBuiltIn::SetupSPR() {
       return kErrorResources;
     }
 
-    if (color_mgr_) {
-      color_mgr_->ColorMgrSetSprIntf(spr_);
+    if (color_mgr_intf_) {
+      color_mgr_intf_->ColorMgrSetSprIntf(spr_);
     }
   }
 
@@ -1263,7 +1263,7 @@ DisplayError DisplayBuiltIn::DppsProcessOps(enum DppsOps op, void *payload, size
       }
       break;
     case kDppsSetPccConfig:
-      error = color_mgr_->ColorMgrSetLtmPccConfig(payload, size);
+      error = color_mgr_intf_->ColorMgrSetLtmPccConfig(payload, size);
       if (error != kErrorNone) {
         DLOGE("Failed to set PCC config to ColorManagerProxy, error %d", error);
       } else {
@@ -1304,7 +1304,7 @@ DisplayError DisplayBuiltIn::GetStcColorModes(snapdragoncolor::ColorModeList *mo
     return kErrorParameters;
   }
 
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
 
@@ -1314,7 +1314,7 @@ DisplayError DisplayBuiltIn::GetStcColorModes(snapdragoncolor::ColorModeList *mo
 
 DisplayError DisplayBuiltIn::SetStcColorMode(const snapdragoncolor::ColorMode &color_mode) {
   ClientLock lock(disp_mutex_);
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
   DisplayError ret = kErrorNone;
@@ -1330,7 +1330,7 @@ DisplayError DisplayBuiltIn::SetStcColorMode(const snapdragoncolor::ColorMode &c
     DLOGE("Failed to pass blend space, ret = %d display_type_ = %d", ret, display_type_);
   }
 
-  ret = color_mgr_->ColorMgrSetStcMode(color_mode);
+  ret = color_mgr_intf_->ColorMgrSetStcMode(color_mode);
   if (ret != kErrorNone) {
     DLOGE("Failed to set stc color mode, ret = %d display_type_ = %d", ret, display_type_);
     return ret;
@@ -1354,11 +1354,11 @@ DisplayError DisplayBuiltIn::SetStcColorMode(const snapdragoncolor::ColorMode &c
 
 DisplayError DisplayBuiltIn::NotifyDisplayCalibrationMode(bool in_calibration) {
   ClientLock lock(disp_mutex_);
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return kErrorNotSupported;
   }
   DisplayError ret = kErrorNone;
-  ret = color_mgr_->NotifyDisplayCalibrationMode(in_calibration);
+  ret = color_mgr_intf_->NotifyDisplayCalibrationMode(in_calibration);
   if (ret != kErrorNone) {
     DLOGE("Failed to notify QDCM Mode status, ret = %d state = %d", ret, in_calibration);
   }
@@ -1826,7 +1826,7 @@ bool DisplayBuiltIn::CanCompareFrameROI(LayerStack *layer_stack) {
   }
 
   // Check for Partial Update disable requests/scenarios.
-  if (color_mgr_ && color_mgr_->NeedsPartialUpdateDisable()) {
+  if (color_mgr_intf_ && color_mgr_intf_->NeedsPartialUpdateDisable()) {
     DisablePartialUpdateOneFrameInternal();
   }
 
@@ -2121,7 +2121,7 @@ void DisplayBuiltIn::GetFpsConfig(HWDisplayAttributes *display_attr, HWPanelInfo
 PrimariesTransfer DisplayBuiltIn::GetBlendSpaceFromStcColorMode(
     const snapdragoncolor::ColorMode &color_mode) {
   PrimariesTransfer blend_space = {};
-  if (!color_mgr_) {
+  if (!color_mgr_intf_) {
     return blend_space;
   }
 

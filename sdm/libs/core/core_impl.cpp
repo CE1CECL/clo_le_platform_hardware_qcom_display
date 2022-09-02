@@ -130,12 +130,6 @@ DisplayError CoreImpl::Init() {
     goto CleanupOnError;
   }
 
-  error = ColorManagerProxy::Init(hw_resource_);
-  // if failed, doesn't affect display core functionalities.
-  if (error != kErrorNone) {
-    DLOGW("Unable creating color manager and continue without it.");
-  }
-
   // Populate hw_displays_info_ once.
   error = hw_info_intf_->GetDisplaysStatus(&hw_displays_info_);
   if (error != kErrorNone) {
@@ -161,8 +155,7 @@ CleanupOnError:
 DisplayError CoreImpl::Deinit() {
   SCOPE_LOCK(locker_);
 
-  // TODO(rkyatham): WA, planning to remove ColorManager
-  // ColorManagerProxy::Deinit();
+  ColorManagerProxy::Deinit();
 
   comp_mgr_.Deinit();
   HWInfoInterface::Destroy(hw_info_intf_);

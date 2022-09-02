@@ -27,6 +27,13 @@
  *
  */
 
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
+
 #include <dlfcn.h>
 #include <private/color_interface.h>
 #include <utils/constants.h>
@@ -45,7 +52,6 @@ DynLib ColorManagerProxy::color_lib_;
 DynLib ColorManagerProxy::stc_lib_;
 CreateColorInterface ColorManagerProxy::create_intf_ = NULL;
 DestroyColorInterface ColorManagerProxy::destroy_intf_ = NULL;
-HWResourceInfo ColorManagerProxy::hw_res_info_;
 
 GetScPostBlendInterface ColorManagerProxy::create_stc_intf_ = NULL;
 
@@ -96,40 +102,49 @@ FeatureInterface* GetPostedStartFeatureCheckIntf(HWInterface *intf, PPFeaturesCo
   return new ColorFeatureCheckingImpl(intf, config, dyn_switch);
 }
 
-DisplayError ColorManagerProxy::Init(const HWResourceInfo &hw_res_info) {
+DisplayError ColorManagerProxy::Init() {
   DisplayError error = kErrorNone;
 
   // Load color service library and retrieve its entry points.
-  if (color_lib_.Open(COLORMGR_LIBRARY_NAME)) {
-    if (!color_lib_.Sym(CREATE_COLOR_INTERFACE_NAME, reinterpret_cast<void **>(&create_intf_)) ||
-        !color_lib_.Sym(DESTROY_COLOR_INTERFACE_NAME, reinterpret_cast<void **>(&destroy_intf_))) {
-      DLOGW("Fail to retrieve = %s from %s", CREATE_COLOR_INTERFACE_NAME, COLORMGR_LIBRARY_NAME);
+  if (!color_lib_) {
+    if (color_lib_.Open(COLORMGR_LIBRARY_NAME)) {
+      if (!color_lib_.Sym(CREATE_COLOR_INTERFACE_NAME,
+                                            reinterpret_cast<void **>(&create_intf_)) ||
+          !color_lib_.Sym(DESTROY_COLOR_INTERFACE_NAME,
+                                            reinterpret_cast<void **>(&destroy_intf_))) {
+        DLOGW("Fail to retrieve = %s from %s", CREATE_COLOR_INTERFACE_NAME, COLORMGR_LIBRARY_NAME);
+        error = kErrorResources;
+      }
+    } else {
+      DLOGW("Fail to load = %s", COLORMGR_LIBRARY_NAME);
       error = kErrorResources;
     }
-  } else {
-    DLOGW("Fail to load = %s", COLORMGR_LIBRARY_NAME);
-    error = kErrorResources;
   }
 
-  hw_res_info_ = hw_res_info;
-
   // Load Stc manager library and retrieve its entry points.
-  if (stc_lib_.Open(STCMGR_LIBRARY_NAME)) {
-    if (!stc_lib_.Sym(CREATE_STC_INTERFACE_NAME, reinterpret_cast<void **>(&create_stc_intf_))) {
-      DLOGW("Fail to retrieve = %s from %s", CREATE_STC_INTERFACE_NAME, STCMGR_LIBRARY_NAME);
+  if (!stc_lib_) {
+    if (stc_lib_.Open(STCMGR_LIBRARY_NAME)) {
+      if (!stc_lib_.Sym(CREATE_STC_INTERFACE_NAME, reinterpret_cast<void **>(&create_stc_intf_))) {
+        DLOGW("Fail to retrieve = %s from %s", CREATE_STC_INTERFACE_NAME, STCMGR_LIBRARY_NAME);
+        error = kErrorResources;
+      }
+    } else {
+      DLOGW("Fail to load = %s", STCMGR_LIBRARY_NAME);
       error = kErrorResources;
     }
-  } else {
-    DLOGW("Fail to load = %s", STCMGR_LIBRARY_NAME);
-    error = kErrorResources;
   }
 
   return error;
 }
 
 void ColorManagerProxy::Deinit() {
-  color_lib_.~DynLib();
-  stc_lib_.~DynLib();
+  if (color_lib_) {
+    color_lib_.~DynLib();
+  }
+
+  if (stc_lib_) {
+    stc_lib_.~DynLib();
+  }
 }
 
 ColorManagerProxy::ColorManagerProxy(int32_t id, DisplayType type, HWInterface *intf,
@@ -169,11 +184,14 @@ ColorManagerProxy *ColorManagerProxy::CreateColorManagerProxy(DisplayType type,
                                                               const HWDisplayAttributes &attribute,
                                                               const HWPanelInfo &panel_info,
                                                               DppsControlInterface *dpps_intf,
-                                                              DisplayInterface *disp_intf) {
+                                                              DisplayInterface *disp_intf,
+                                                              const HWResourceInfo &hw_res_info) {
   DisplayError error = kErrorNone;
   PPFeatureVersion versions;
   int32_t display_id = -1;
   ColorManagerProxy *color_manager_proxy = NULL;
+
+  ColorManagerProxy::Init();
 
   // check if all resources are available before invoking factory method from libsdm-color.so.
   if (!color_lib_ || !create_intf_ || !destroy_intf_) {
@@ -191,13 +209,15 @@ ColorManagerProxy *ColorManagerProxy::CreateColorManagerProxy(DisplayType type,
   color_manager_proxy = new ColorManagerProxy(display_id, type, hw_intf, attribute, panel_info);
 
   if (color_manager_proxy) {
+    color_manager_proxy->hw_res_info_ = hw_res_info;
+
     // 1. need query post-processing feature version from HWInterface.
     error = color_manager_proxy->hw_intf_->GetPPFeaturesVersion(&versions);
     PPHWAttributes &hw_attr = color_manager_proxy->pp_hw_attributes_;
     if (error != kErrorNone) {
       DLOGW("Fail to get DSPP feature versions");
     } else {
-      hw_attr.Set(hw_res_info_, panel_info, attribute, versions, dpps_intf);
+      hw_attr.Set(color_manager_proxy->hw_res_info_, panel_info, attribute, versions, dpps_intf);
       DLOGI("PAV2 version is versions = %d, version = %d ",
             hw_attr.version.version[kGlobalColorFeaturePaV2],
             versions.version[kGlobalColorFeaturePaV2]);
@@ -1186,6 +1206,161 @@ DisplayError FeatureStateSerializedTrigger::GetParams(FeatureOps param_type,
   }
 
   return error;
+}
+
+#undef __CLASS__
+#define __CLASS__ "ColorManagerDummy"
+
+DisplayError ColorManagerDummy::Init() {
+  return kErrorNone;
+}
+
+void ColorManagerDummy::Deinit() {
+}
+
+ColorManagerDummy::ColorManagerDummy() {
+}
+
+ColorManagerDummy::~ColorManagerDummy() {
+}
+
+ColorManagerDummy *ColorManagerDummy::CreateColorManagerDummy() {
+  ColorManagerDummy *color_manager_dummy = NULL;
+
+  color_manager_dummy = new ColorManagerDummy();
+  if (!color_manager_dummy) {
+    DLOGE("failed to create  ColorManagerDummy()");
+    return NULL;
+  }
+
+  return color_manager_dummy;
+}
+
+DisplayError ColorManagerDummy::ApplyDefaultDisplayMode() {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrGetDefaultModeID(int32_t *mode_id) {
+  return kErrorNone;
+}
+
+
+DisplayError ColorManagerDummy::ColorSVCRequestRoute(const PPDisplayAPIPayload &in_payload,
+                                                    PPDisplayAPIPayload *out_payload,
+                                                    PPPendingParams *out_pending_action) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrGetNumOfModes(uint32_t *mode_cnt) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrGetModes(uint32_t *out_mode_cnt,
+                                                    SDEDisplayMode *out_mode) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrSetMode(int32_t color_mode_id) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrGetModeInfo(int32_t in_mode_id,
+                                                    AttrVal *out_query) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrSetColorTransform(uint32_t length,
+                                                    const double *trans_data) {
+  return kErrorNone;
+}
+
+bool ColorManagerDummy::NeedsPartialUpdateDisable() {
+  return false;
+}
+
+DisplayError ColorManagerDummy::Commit() {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrSetModeWithRenderIntent(int32_t color_mode_id,
+                                              const PrimariesTransfer &blend_space,
+                                              uint32_t intent) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::Validate(DispLayerStack *disp_layer_stack) {
+  return kErrorNone;
+}
+
+bool ColorManagerDummy::GameEnhanceSupported() {
+  return false;
+}
+
+DisplayError ColorManagerDummy::ColorMgrGetStcModes(ColorModeList *out_mode_list) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrSetStcMode(const ColorMode &color_mode) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::Prepare() {
+  return kErrorNone;
+}
+
+bool ColorManagerDummy::IsValidateNeeded() {
+  return false;
+}
+
+DisplayError ColorManagerDummy::ConfigureCWBDither(CwbConfig *cwb_cfg, bool free_data) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::NotifyDisplayCalibrationMode(bool in_calibration) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrSetLtmPccConfig(void *pcc_input, size_t size) {
+  return kErrorNone;
+}
+
+DisplayError ColorManagerDummy::ColorMgrSetSprIntf(std::shared_ptr<SPRIntf> spr_intf) {
+  return kErrorNone;
+}
+
+bool ColorManagerDummy::IsSupportStcTonemap() {
+  return false;
+}
+
+#undef __CLASS__
+#define __CLASS__ "ColorMgrFactoryIntfImpl"
+
+static ColorMgrFactoryIntfImpl color_mgr_impl;
+
+ColorManagerIntf* ColorMgrFactoryIntfImpl::CreateColorManagerIntf(DisplayType type,
+                                                    HWInterface *hw_intf,
+                                                    const HWDisplayAttributes &attribute,
+                                                    const HWPanelInfo &panel_info,
+                                                    DppsControlInterface *dpps_intf,
+                                                    DisplayInterface *disp_intf,
+                                                    const HWResourceInfo& hw_res_info) {
+  ColorManagerIntf* ptr;
+
+  if (attribute.fsc_panel) {
+    DLOGV("Creating ColorManagerDummy");
+    ptr = ColorManagerDummy::CreateColorManagerDummy();
+  } else {
+    DLOGV("Creating ColorManagerProxy");
+    ptr = ColorManagerProxy::CreateColorManagerProxy(type, hw_intf, attribute,
+                                                      panel_info, dpps_intf,
+                                                      disp_intf, hw_res_info);
+  }
+
+  return ptr;
+}
+
+ColorMgrFactoryIntf* GetColorMgrFactoryIntf() {
+  return &color_mgr_impl;
 }
 
 }  // namespace sdm

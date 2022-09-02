@@ -27,6 +27,13 @@
  *
  */
 
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+ */
+
 #ifndef __COLOR_MANAGER_H__
 #define __COLOR_MANAGER_H__
 
@@ -102,12 +109,48 @@ FeatureInterface* GetPostedStartFeatureCheckIntf(HWInterface *intf,
                                                  PPFeaturesConfig *config, bool dyn_switch);
 
 /*
+ * ColorManagerProxy and ColorManagerDummy extends ColorManagerIntf
+ */
+class ColorManagerIntf {
+ public:
+  virtual ~ColorManagerIntf() {}
+
+  virtual DisplayError ApplyDefaultDisplayMode() = 0;
+  virtual DisplayError ColorMgrGetDefaultModeID(int32_t *mode_id) = 0;
+  virtual DisplayError ColorSVCRequestRoute(const PPDisplayAPIPayload &in_payload,
+                                    PPDisplayAPIPayload *out_payload,
+                                    PPPendingParams *pending_action) = 0;
+  virtual DisplayError ColorMgrGetNumOfModes(uint32_t *mode_cnt) = 0;
+  virtual DisplayError ColorMgrGetModes(uint32_t *mode_cnt, SDEDisplayMode *modes) = 0;
+  virtual DisplayError ColorMgrSetMode(int32_t color_mode_id) = 0;
+  virtual DisplayError ColorMgrGetModeInfo(int32_t mode_id, AttrVal *query) = 0;
+  virtual DisplayError ColorMgrSetColorTransform(uint32_t length,
+                                                  const double *trans_data) = 0;
+  virtual bool NeedsPartialUpdateDisable() = 0;
+  virtual DisplayError Commit() = 0;
+  virtual DisplayError ColorMgrSetModeWithRenderIntent(int32_t color_mode_id,
+                                               const PrimariesTransfer &blend_space,
+                                               uint32_t intent) = 0;
+  virtual DisplayError Validate(DispLayerStack *disp_layer_stack) = 0;
+  virtual bool GameEnhanceSupported() = 0;
+  virtual DisplayError ColorMgrGetStcModes(ColorModeList *mode_list) = 0;
+  virtual DisplayError ColorMgrSetStcMode(const ColorMode &color_mode) = 0;
+  virtual DisplayError Prepare() = 0;
+  virtual bool IsValidateNeeded() = 0;
+
+  virtual DisplayError ConfigureCWBDither(CwbConfig *cwb_cfg, bool free_data) = 0;
+  virtual DisplayError NotifyDisplayCalibrationMode(bool in_calibration) = 0;
+  virtual DisplayError ColorMgrSetLtmPccConfig(void* pcc_input, size_t size) = 0;
+  virtual DisplayError ColorMgrSetSprIntf(std::shared_ptr<SPRIntf> spr_intf) = 0;
+};
+
+/*
  * ColorManager proxy to maintain necessary information to interact with underlying color service.
  * Each display object has its own proxy.
  */
-class ColorManagerProxy {
+class ColorManagerProxy : public ColorManagerIntf {
  public:
-  static DisplayError Init(const HWResourceInfo &hw_res_info);
+  static DisplayError Init();
   static void Deinit();
 
   /* Create ColorManagerProxy for this display object, following things need to be happening
@@ -120,7 +163,8 @@ class ColorManagerProxy {
                                                     const HWDisplayAttributes &attribute,
                                                     const HWPanelInfo &panel_info,
                                                     DppsControlInterface *dpps_intf,
-                                                    DisplayInterface *disp_intf);
+                                                    DisplayInterface *disp_intf,
+                                                    const HWResourceInfo &hw_res_info);
 
   /* need reverse the effect of CreateColorManagerProxy. */
   ~ColorManagerProxy();
@@ -168,7 +212,6 @@ class ColorManagerProxy {
   static DynLib stc_lib_;
   static CreateColorInterface create_intf_;
   static DestroyColorInterface destroy_intf_;
-  static HWResourceInfo hw_res_info_;
   static GetScPostBlendInterface create_stc_intf_;
 
   typedef DisplayError (ColorManagerProxy::*ConvertProc)(const HwConfigPayload &in_data,
@@ -198,6 +241,7 @@ class ColorManagerProxy {
   snapdragoncolor::ScPostBlendInterface *stc_intf_ = NULL;
   snapdragoncolor::ColorMode curr_mode_;
   bool needs_update_ = false;
+  HWResourceInfo hw_res_info_;
 };
 
 class ColorFeatureCheckingImpl : public FeatureInterface {
@@ -265,6 +309,74 @@ class FeatureStateSerializedTrigger : public FeatureInterface {
 
  private:
   ColorFeatureCheckingImpl *obj_;
+};
+
+class ColorManagerDummy : public ColorManagerIntf {
+ public:
+  static DisplayError Init();
+  static ColorManagerDummy *CreateColorManagerDummy();
+
+  void Deinit();
+
+  ~ColorManagerDummy();
+
+  DisplayError ApplyDefaultDisplayMode();
+  DisplayError ColorMgrGetDefaultModeID(int32_t *mode_id);
+
+  DisplayError ColorSVCRequestRoute(const PPDisplayAPIPayload &in_payload,
+                                    PPDisplayAPIPayload *out_payload,
+                                    PPPendingParams *pending_action);
+  DisplayError ColorMgrGetNumOfModes(uint32_t *mode_cnt);
+  DisplayError ColorMgrGetModes(uint32_t *mode_cnt, SDEDisplayMode *modes);
+  DisplayError ColorMgrSetMode(int32_t color_mode_id);
+  DisplayError ColorMgrGetModeInfo(int32_t mode_id, AttrVal *query);
+  DisplayError ColorMgrSetColorTransform(uint32_t length, const double *trans_data);
+  bool NeedsPartialUpdateDisable();
+  DisplayError Commit();
+  DisplayError ColorMgrSetModeWithRenderIntent(int32_t color_mode_id,
+                                               const PrimariesTransfer &blend_space,
+                                               uint32_t intent);
+  DisplayError Validate(DispLayerStack *disp_layer_stack);
+  bool IsSupportStcTonemap();
+  bool GameEnhanceSupported();
+  DisplayError ColorMgrGetStcModes(ColorModeList *mode_list);
+  DisplayError ColorMgrSetStcMode(const ColorMode &color_mode);
+  DisplayError Prepare();
+  bool IsValidateNeeded();
+
+  DisplayError ConfigureCWBDither(CwbConfig *cwb_cfg, bool free_data);
+  DisplayError NotifyDisplayCalibrationMode(bool in_calibration);
+  DisplayError ColorMgrSetLtmPccConfig(void* pcc_input, size_t size);
+  DisplayError ColorMgrSetSprIntf(std::shared_ptr<SPRIntf> spr_intf);
+
+ protected:
+  ColorManagerDummy();
+};
+
+class ColorMgrFactoryIntf {
+ public:
+  virtual ColorManagerIntf* CreateColorManagerIntf(DisplayType type,
+                                                    HWInterface *hw_intf,
+                                                    const HWDisplayAttributes &attribute,
+                                                    const HWPanelInfo &panel_info,
+                                                    DppsControlInterface *dpps_intf,
+                                                    DisplayInterface *disp_intf,
+                                                    const HWResourceInfo& hw_res_info) = 0;
+  virtual ~ColorMgrFactoryIntf() { }
+};
+
+extern "C" ColorMgrFactoryIntf* GetColorMgrFactoryIntf();
+
+class ColorMgrFactoryIntfImpl : public ColorMgrFactoryIntf {
+ public:
+  virtual ColorManagerIntf* CreateColorManagerIntf(DisplayType type,
+                                                    HWInterface *hw_intf,
+                                                    const HWDisplayAttributes &attribute,
+                                                    const HWPanelInfo &panel_info,
+                                                    DppsControlInterface *dpps_intf,
+                                                    DisplayInterface *disp_intf,
+                                                    const HWResourceInfo& hw_res_info);
+  virtual ~ColorMgrFactoryIntfImpl() { }
 };
 
 }  // namespace sdm

@@ -206,6 +206,19 @@ enum LayerBufferFormat {
   kFormatInvalid = 0xFFFFFFFF,
 };
 
+/*! @brief This enum represents fsc panel buffer field flags associated with a Layer Buffer Plane.
+
+  @sa LayerBufferPlane
+*/
+enum FSCBufferField {
+  kFieldR1,
+  kFieldG1,
+  kFieldB1,
+  kFieldR2,
+  kFieldG2,
+  kFieldMax,
+};
+
 /*! @brief This structure defines a color sample plane belonging to a buffer format. RGB buffer
   formats have 1 plane whereas YUV buffer formats may have upto 4 planes.
 
@@ -215,6 +228,7 @@ struct LayerBufferPlane {
   int fd = -1;           //!< File descriptor referring to the buffer associated with this plane.
   uint32_t offset = 0;   //!< Offset of the plane in bytes from beginning of the buffer.
   uint32_t stride = 0;   //!< Stride in bytes i.e. length of a scanline including padding.
+  FSCBufferField field = kFieldMax;
   LayerBuffer *metadata_buffer = nullptr;
 };
 
