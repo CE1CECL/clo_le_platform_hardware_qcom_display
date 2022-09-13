@@ -224,9 +224,9 @@ DisplayError DisplayBuiltIn::Init() {
   NoiseInit();
 
   // initialize the illumination for both eye to max
-  left_illum_data_.r_value = max_illumination;
-  left_illum_data_.g_value = max_illumination;
-  left_illum_data_.b_value = max_illumination;
+  left_illum_data_.r_value = kMaxIllumination;
+  left_illum_data_.g_value = kMaxIllumination;
+  left_illum_data_.b_value = kMaxIllumination;
   right_illum_data_ = left_illum_data_;
 
   return error;
@@ -739,6 +739,53 @@ void DisplayBuiltIn::UpdateDisplayModeParams() {
   }
 }
 
+void DisplayBuiltIn::PollLedDriver() {
+  bool is_led_driver_up = false;
+  // Assuming driver should be up with in 5 sec.
+  const uint32_t max_iteration = 500;
+  for (uint32_t i = 1; i <= max_iteration; i++) {
+    if (hw_intf_->IsLedDriverUp(&is_led_driver_up) != kErrorNone) {
+      DLOGW("Not able to either open node or read Led status");
+      return;
+    }
+    if (is_led_driver_up) {
+      break;
+    }
+    if (i == max_iteration) {
+      DLOGE("Exceeding Max Iteration. Not able to program the calibration node");
+      return;
+    }
+    usleep(10 * 1000);
+  }
+
+  {
+    ClientLock lock(disp_mutex_);
+
+    if (state_ != kStateOn) {
+      DLOGW("Display is not Powered on, Can't program calibration");
+      return;
+    }
+    ProgramCalibrationNodes();
+  }
+}
+
+void DisplayBuiltIn::UpdateCalibration(DisplayState state) {
+  if (state != kStateOn) {
+    return;
+  }
+
+  bool led_driver_up = false;
+  // check whether node is present or not
+  // Don't create async thread if node is not present
+  if (hw_intf_->IsLedDriverUp(&led_driver_up) == kErrorFileDescriptor) {
+    DLOGW("Not able to open Led status node");
+  } else {
+    calibration_future_ = std::async(std::launch::async, [&](){
+                            PollLedDriver();
+                          });
+  }
+}
+
 DisplayError DisplayBuiltIn::SetDisplayState(DisplayState state, bool teardown,
                                              shared_ptr<Fence> *release_fence) {
   ClientLock lock(disp_mutex_);
@@ -760,6 +807,7 @@ DisplayError DisplayBuiltIn::SetDisplayState(DisplayState state, bool teardown,
   if (error != kErrorNone) {
     return error;
   }
+  UpdateCalibration(state);
 
   if (hw_panel_info_.mode != panel_mode) {
     UpdateDisplayModeParams();
@@ -2227,19 +2275,23 @@ DisplayError DisplayBuiltIn::SetDppsFeatureLocked(void *payload, size_t size) {
   return hw_intf_->SetDppsFeature(payload, size);
 }
 
-void DisplayBuiltIn::HandlePowerEvent() {
+void DisplayBuiltIn::ProgramCalibrationNodes() {
+  DLOGV_IF(kTagDisplay, "Programming Calibration nodes");
+
   if (SetPixelShiftData() != kErrorNone) {
     DLOGW("Failed to set pixel shift data");
   }
 
-  if (SetIllumination(left_eye, left_illum_data_) != kErrorNone) {
+  if (SetIllumination(kEyeLeft, left_illum_data_) != kErrorNone) {
     DLOGW("Failed to set left eye illumination");
   }
 
-  if (SetIllumination(right_eye, right_illum_data_) != kErrorNone) {
+  if (SetIllumination(kEyeRight, right_illum_data_) != kErrorNone) {
     DLOGW("Failed to set right eye illumination");
   }
+}
 
+void DisplayBuiltIn::HandlePowerEvent() {
   return ProcessPowerEvent();
 }
 
@@ -2264,11 +2316,18 @@ DisplayError DisplayBuiltIn::SetAlternateDisplayConfig(uint32_t *alt_config) {
 }
 
 DisplayError DisplayBuiltIn::SetIllumination(uint32_t eye, const IlluminationConfig &config) {
-  DisplayError error = kErrorNone;
+  ClientLock lock(disp_mutex_);
   IlluminationConfig out_config;
-  IlluminationConfig &cached_config = (eye == left_eye) ? left_illum_data_ : right_illum_data_;
+  IlluminationConfig &cached_config = (eye == kEyeLeft) ? left_illum_data_ : right_illum_data_;
   cached_config = config;
-  error = comp_manager_->GetIllumination(eye, config, &out_config);
+  bool is_led_driver_up = false;
+  hw_intf_->IsLedDriverUp(&is_led_driver_up);
+  if (!is_led_driver_up) {
+    DLOGV_IF(kTagDisplay, "LED driver is not up, Nodes will be programeed on power on event");
+    return kErrorNone;
+  }
+
+  DisplayError error = comp_manager_->GetIllumination(eye, config, &out_config);
   if (error != kErrorNone) {
     DLOGW("Failed to get illumination");
     return error;
