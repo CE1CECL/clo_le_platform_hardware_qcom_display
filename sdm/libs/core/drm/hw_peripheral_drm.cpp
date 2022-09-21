@@ -116,6 +116,7 @@ DisplayError HWPeripheralDRM::Deinit() {
   Sys::close_(left_field_fds_.r_fd);
   Sys::close_(left_field_fds_.g_fd);
   Sys::close_(left_field_fds_.b_fd);
+  Sys::close_(left_field_fds_.led_staus_fd);
   Sys::close_(right_field_fds_.r_fd);
   Sys::close_(right_field_fds_.g_fd);
   Sys::close_(right_field_fds_.b_fd);
@@ -539,7 +540,7 @@ DisplayError HWPeripheralDRM::PowerOn(const HWQosData &qos_data, SyncPoints *syn
     return kErrorUndefined;
   }
 
-  if (first_cycle_ || tui_state_ != kTUIStateNone) {
+  if ((first_cycle_ && IsSplashPresent(hw_resource_.hw_pipes)) || tui_state_ != kTUIStateNone) {
     DLOGI("Request deferred TUI state %d", tui_state_);
     pending_power_state_ = kPowerStateOn;
     return kErrorDeferred;
@@ -1025,7 +1026,6 @@ DisplayError HWPeripheralDRM::GetQsyncFps(uint32_t *qsync_fps) {
 
 DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, const IlluminationConfig &config) {
   DTRACE_SCOPED();
-  DisplayError error = kErrorNone;
   std::string led_path = (eye == 0) ? kPathLeftEyeIllumination : kPathRightEyeIllumination;
   std::string red_led_node = led_path + "red_led";
   std::string green_led_node = led_path + "green_led";
@@ -1034,7 +1034,7 @@ DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, const IlluminationCo
   int32_t &g_fd = (eye == 0) ? left_field_fds_.g_fd : right_field_fds_.g_fd;
   int32_t &b_fd = (eye == 0) ? left_field_fds_.b_fd : right_field_fds_.b_fd;
 
-  error = WriteToNode(red_led_node, &r_fd,  config.r_value);
+  DisplayError error = WriteToNode(red_led_node, &r_fd,  config.r_value);
   if (error != kErrorNone) {
     return error;
   }
@@ -1066,30 +1066,38 @@ DisplayError HWPeripheralDRM::SetPixelShift(uint32_t eye, const PixelShiftConfig
   int32_t &right_shift_fd = (eye == 0) ? left_panel_shifts_.r_fd : right_panel_shifts_.r_fd;
   int32_t &bottom_shift_fd = (eye == 0) ? left_panel_shifts_.b_fd : right_panel_shifts_.b_fd;
 
-  error = WriteToNode(left_shift_node, &left_shift_fd, config.shift_left);
-  if (error != kErrorNone) {
-    return error;
+  if (config.shift_left) {
+    error = WriteToNode(left_shift_node, &left_shift_fd, config.shift_left);
+    if (error != kErrorNone) {
+      return error;
+    }
   }
 
-  error = WriteToNode(top_shift_node, &top_shift_fd, config.shift_top);
-  if (error != kErrorNone) {
-    return error;
+  if (config.shift_top) {
+    error = WriteToNode(top_shift_node, &top_shift_fd, config.shift_top);
+    if (error != kErrorNone) {
+      return error;
+    }
   }
 
-  error = WriteToNode(right_shift_node, &right_shift_fd, config.shift_right);
-  if (error != kErrorNone) {
-    return error;
+  if (config.shift_right) {
+    error = WriteToNode(right_shift_node, &right_shift_fd, config.shift_right);
+    if (error != kErrorNone) {
+      return error;
+    }
   }
 
-  error = WriteToNode(bottom_shift_node, &bottom_shift_fd, config.shift_bottom);
-  if (error != kErrorNone) {
-    return error;
+  if (config.shift_bottom) {
+    error = WriteToNode(bottom_shift_node, &bottom_shift_fd, config.shift_bottom);
+    if (error != kErrorNone) {
+      return error;
+    }
   }
 
   return kErrorNone;
 }
 
-DisplayError HWPeripheralDRM::WriteToNode(std::string node_name, int32_t *fd, uint32_t data) {
+DisplayError HWPeripheralDRM::WriteToNode(const std::string node_name, int32_t *fd, uint32_t data) {
   if (*fd < 0) {
     *fd = Sys::open_(node_name.c_str(), O_RDWR);
     if (*fd < 0) {
@@ -1107,7 +1115,28 @@ DisplayError HWPeripheralDRM::WriteToNode(std::string node_name, int32_t *fd, ui
   }
 
   DLOGI_IF(kTagDriverConfig, "Write success node_name = %s fd:%d data:%d", node_name.c_str(),
-                              fd, data);
+                              *fd, data);
+  return kErrorNone;
+}
+
+DisplayError HWPeripheralDRM::ReadFromNode(const std::string node_name, int32_t *fd,
+                                           uint32_t *data) {
+  char value[kMaxStringLength] = {0};
+  if (*fd < 0) {
+    *fd = Sys::open_(node_name.c_str(), O_RDONLY);
+    if (*fd < 0) {
+      DLOGW("Failed to open node %s, error = %s", node_name.c_str(), strerror(errno));
+      return kErrorFileDescriptor;
+    }
+  }
+
+  if (Sys::pread_(*fd, value, sizeof(value), 0) > 0) {
+    *data = atoi(value);
+  } else {
+    DLOGE("Failed to read node %s", node_name.c_str());
+    return kErrorHardware;
+  }
+
   return kErrorNone;
 }
 
@@ -1127,6 +1156,7 @@ void HWPeripheralDRM::InitCalibrationNodes() {
     std::string red_led_node = led_path + "red_led";
     std::string green_led_node = led_path + "green_led";
     std::string blue_led_node = led_path + "blue_led";
+    std::string led_status_node = led_path + "led_status";
 
     std::string panel_shift = (eye == 0) ? kPathLeftEyePanelShift : kPathRightEyePanelShift;
     std::string left_shift_node = panel_shift + "left";
@@ -1137,6 +1167,8 @@ void HWPeripheralDRM::InitCalibrationNodes() {
     int32_t &r_fd = (eye == 0) ? left_field_fds_.r_fd : right_field_fds_.r_fd;
     int32_t &g_fd = (eye == 0) ? left_field_fds_.g_fd : right_field_fds_.g_fd;
     int32_t &b_fd = (eye == 0) ? left_field_fds_.b_fd : right_field_fds_.b_fd;
+    int32_t &led_status_fd = (eye == 0) ? left_field_fds_.led_staus_fd :
+                              right_field_fds_.led_staus_fd;
     int32_t &left_shift_fd = (eye == 0) ? left_panel_shifts_.l_fd : right_panel_shifts_.l_fd;
     int32_t &top_shift_fd = (eye == 0) ? left_panel_shifts_.t_fd : right_panel_shifts_.t_fd;
     int32_t &right_shift_fd = (eye == 0) ? left_panel_shifts_.r_fd : right_panel_shifts_.r_fd;
@@ -1145,11 +1177,35 @@ void HWPeripheralDRM::InitCalibrationNodes() {
     r_fd = OpenNode(red_led_node);
     g_fd = OpenNode(green_led_node);
     b_fd = OpenNode(blue_led_node);
+    led_status_fd = OpenNode(led_status_node);
     left_shift_fd = OpenNode(left_shift_node);
     top_shift_fd = OpenNode(top_shift_node);
     right_shift_fd = OpenNode(right_shift_node);
     bottom_shift_fd = OpenNode(bottom_shift_node);
   }
+}
+
+DisplayError HWPeripheralDRM::IsLedDriverUp(bool *is_led_driver_up) {
+  uint32_t data = 0;
+  DisplayError error = kErrorNone;
+  for (int eye = 0; eye < 2; eye++) {
+    std::string led_path = (eye == 0) ? kPathLeftEyeIllumination : kPathRightEyeIllumination;
+    std::string led_status_node = led_path + "led_status";
+    int32_t &led_status_fd = (eye == 0) ? left_field_fds_.led_staus_fd :
+                              right_field_fds_.led_staus_fd;
+    error = ReadFromNode(led_status_node, &led_status_fd, &data);
+    if (error != kErrorNone) {
+      return error;
+    }
+    if (!data) {
+      // return status true only when both eye led nodes are up
+      *is_led_driver_up = false;
+      return error;
+    }
+  }
+  *is_led_driver_up = true;
+
+  return error;
 }
 
 }  // namespace sdm

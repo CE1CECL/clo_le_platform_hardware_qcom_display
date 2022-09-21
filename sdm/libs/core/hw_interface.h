@@ -68,6 +68,7 @@
 #include <private/panel_feature_property_intf.h>
 #include <utils/constants.h>
 #include <string>
+#include <vector>
 
 #include "hw_info_interface.h"
 
@@ -185,6 +186,8 @@ class HWInterface {
   virtual DisplayError GetQsyncFps(uint32_t *qsync_fps) = 0;
   virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) = 0;
   virtual DisplayError SetPixelShift(uint32_t eye, const PixelShiftConfig &config) = 0;
+  virtual bool IsSplashPresent(const std::vector<HWPipeCaps> &hw_pipes) = 0;
+  virtual DisplayError IsLedDriverUp(bool *is_led_driver_up) = 0;
 
  protected:
   virtual ~HWInterface() { }

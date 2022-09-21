@@ -80,9 +80,10 @@ enum SelfRefreshState {
 };
 
 struct FieldFd {
-  int32_t r_fd = -1;     // eye r illuminance node fd
-  int32_t g_fd = -1;     // eye g illuminance node fd
-  int32_t b_fd = -1;     // eye b illuminance node fd
+  int32_t r_fd = -1;           // eye r illuminance node fd
+  int32_t g_fd = -1;           // eye g illuminance node fd
+  int32_t b_fd = -1;           // eye b illuminance node fd
+  int32_t led_staus_fd = -1;   // Node to check eye leds up status
 };
 
 struct PanelShiftFd {
@@ -132,6 +133,7 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config);
   virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config);
   virtual DisplayError SetPixelShift(uint32_t eye, const PixelShiftConfig &config);
+  virtual DisplayError IsLedDriverUp(bool *is_led_driver_up);
 
  private:
   void InitDestScaler();
@@ -146,7 +148,8 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   void SetSelfRefreshState();
   void SetVMReqState();
   void ResetPropertyCache();
-  DisplayError WriteToNode(std::string node_name, int32_t *fd, uint32_t data);
+  DisplayError WriteToNode(const std::string node_name, int32_t *fd, uint32_t data);
+  DisplayError ReadFromNode(const std::string node_name, int32_t *fd, uint32_t *data);
   void InitCalibrationNodes();
   int32_t OpenNode(std::string node_name);
 

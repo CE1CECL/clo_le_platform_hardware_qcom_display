@@ -151,6 +151,7 @@ using sde_drm::DRMMultiRectMode;
 using sde_drm::DRMCrtcInfo;
 using sde_drm::DRMCWbCaptureMode;
 using sde_drm::DRMCacheState;
+using sde_drm::DRMBufferMode;
 
 namespace sdm {
 
@@ -1191,6 +1192,12 @@ DisplayError HWDeviceDRM::PowerOn(const HWQosData &qos_data, SyncPoints *sync_po
   int64_t release_fence_fd = -1;
   int64_t retire_fence_fd = -1;
 
+  if (first_cycle_) {
+    drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_CRTC, token_.conn_id, token_.crtc_id);
+    drmModeModeInfo current_mode = connector_info_.modes[current_mode_index_].mode;
+    drm_atomic_intf_->Perform(DRMOps::CRTC_SET_MODE, token_.crtc_id, &current_mode);
+  }
+
   drm_atomic_intf_->Perform(DRMOps::CRTC_SET_ACTIVE, token_.crtc_id, 1);
   drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_POWER_MODE, token_.conn_id, DRMPowerMode::ON);
   drm_atomic_intf_->Perform(DRMOps::CRTC_GET_RELEASE_FENCE, token_.crtc_id, &release_fence_fd);
@@ -1528,7 +1535,7 @@ void HWDeviceDRM::SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_lay
             prefill_time = prefill_time ? (prefill_time - early_prefil) : 0;
             DLOGI_IF(kTagDriverConfig, "field:%d and prefill %" PRIu64 "\n", i, prefill_time);
             drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_TIME, pipe_id, prefill_time);
-
+            drm_atomic_intf_->Perform(DRMOps::PLANES_BUFFER_MODE, pipe_id, DRMBufferMode::SINGLE);
             // Set the cache type.
             if (i < hw_panel_info_.num_fsc_fields) {
               drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
@@ -3141,6 +3148,16 @@ DisplayError HWDeviceDRM::EnableDimmingBacklightEvent(void *payload, size_t size
 
   drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_POST_PROC, token_.conn_id, payload);
   return kErrorNone;
+}
+
+bool HWDeviceDRM::IsSplashPresent(const std::vector<HWPipeCaps> &hw_pipes) {
+  for (auto hw_pipe : hw_pipes) {
+    if (hw_pipe.cont_splash_disp_id == display_id_) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 }  // namespace sdm
