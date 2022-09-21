@@ -70,6 +70,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <chrono>
 
 #include "display_builtin.h"
 #include "drm_interface.h"
@@ -779,11 +780,20 @@ void DisplayBuiltIn::UpdateCalibration(DisplayState state) {
   // Don't create async thread if node is not present
   if (hw_intf_->IsLedDriverUp(&led_driver_up) == kErrorFileDescriptor) {
     DLOGW("Not able to open Led status node");
-  } else {
-    calibration_future_ = std::async(std::launch::async, [&](){
-                            PollLedDriver();
-                          });
+    return;
   }
+
+  if (calibration_future_.valid()) {
+    std::future_status status = calibration_future_.wait_for(std::chrono::milliseconds(0));
+    if (status != std::future_status::ready) {
+      DLOGI("Not triggering async task as previous async task is not ready yet");
+      return;
+    }
+  }
+
+  calibration_future_ = std::async(std::launch::async, [&](){
+                        PollLedDriver();
+                        });
 }
 
 DisplayError DisplayBuiltIn::SetDisplayState(DisplayState state, bool teardown,
