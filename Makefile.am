@@ -2,4 +2,10 @@
 
 ACLOCAL_AMFLAGS = -I m4
 
-SUBDIRS = libdebug libdrmutils sde-drm sdm/libs/utils sdm/libs/core libmetadatahandler
+SUBDIRS = libdebug \
+          libdrmutils \
+          sde-drm \
+          sdm/libs/utils \
+          sdm/libs/core \
+          libmetadatahandler \
+          libvsynchandler
