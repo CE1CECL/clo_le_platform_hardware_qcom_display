@@ -8,4 +8,5 @@ SUBDIRS = libdebug \
           sdm/libs/utils \
           sdm/libs/core \
           libmetadatahandler \
-          libvsynchandler
+          libvsynchandler \
+          libframecapture
