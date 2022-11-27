@@ -88,6 +88,15 @@ class BufferSyncHandler {
  */
   virtual void GetSyncInfo(int fd, std::ostringstream *os) = 0;
 
+  /*! @brief Method to get fence signal time associated to given file descriptor
+
+    @details This method will return the fence signal timestamp.
+
+    @param[in] fd file descriptor
+    @param[in] fence signal timestamp
+ */
+  virtual uint64_t GetSignalTime(int fd) = 0;
+
  protected:
   virtual ~BufferSyncHandler() { }
 };
