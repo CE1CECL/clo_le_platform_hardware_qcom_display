@@ -8,7 +8,7 @@
 
 #include <stdlib.h>
 
-const char *enable_logs = "vsyncutils.enable.log";
+static const char *enable_logs = "vsyncutils.enable.log";
 
 class VsyncCallbackHandler {
  public:

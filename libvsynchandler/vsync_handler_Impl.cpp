@@ -116,8 +116,9 @@ int VsyncHandlerImpl::RegisterCallback(VsyncCallbackHandler *context) {
   }
 
   {
-    std::scoped_lock lock(VsyncHandlerImpl::mtx_);
+    std::unique_lock<std::mutex> lock(VsyncHandlerImpl::mtx_);
     client_ctx_.insert(context);
+    client_cv.notify_all();
     printf("Total client connected : %d\n", client_ctx_.size());
   }
 
@@ -141,6 +142,8 @@ int VsyncHandlerImpl::UnRegisterCallback(VsyncCallbackHandler *context) {
     }
 
     client_ctx_.erase(it);
+    client_cv.notify_all();
+    printf("Client unregistered. Total client connected : %d\n", client_ctx_.size());
   }
 
   LOG_EXIT();
@@ -190,17 +193,15 @@ void* VsyncHandlerImpl::VsyncThreadHandler() {
 
   while (vsync_thread_running_) {
     {
-      // Do not register for vsync if no client is connected
-      std::scoped_lock lock(VsyncHandlerImpl::mtx_);
+      std::unique_lock<std::mutex> lock(VsyncHandlerImpl::mtx_);
       if (client_ctx_.size() == 0) {
-        usleep(5000);
-        continue;
+        client_cv.wait(lock);
+        if (client_ctx_.size() == 0) continue;
       }
     }
 
     int error = RegisterVsync();
     if (error != 0) {
-      usleep(5000);
       continue;
     }
 
