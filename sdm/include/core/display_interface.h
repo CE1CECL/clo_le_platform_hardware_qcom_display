@@ -711,7 +711,7 @@ class DisplayInterface {
 
     @return \link void \endlink
   */
-  virtual DisplayError GetCwbBufferResolution(CwbTapPoint cwb_tappoint, uint32_t *x_pixels,
+  virtual DisplayError GetCwbBufferResolution(CwbConfig *cwb_config, uint32_t *x_pixels,
                                               uint32_t *y_pixels) = 0;
 
   /*! @brief Method to set the mode of the primary display.
