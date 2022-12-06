@@ -99,7 +99,7 @@ int VsyncHandlerImpl::RegisterVsync() {
 }
 
 int VsyncHandlerImpl::GetProperty(const char *property_name, bool *prop_val) {
-  char value[64];
+  char value[PROPERTY_VALUE_MAX];
   if (property_get(property_name, value, NULL) > 0) {
     *prop_val = atoi(value);
     return 0;
