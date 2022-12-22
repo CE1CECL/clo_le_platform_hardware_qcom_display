@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
 */
 
@@ -8,7 +8,6 @@
 
 #include <debug_handler.h>
 #include <qservice.h>
-#include <vsync_handler.h>
 #include <core/layer_stack.h>
 #include <core/display_interface.h>
 #include <utils/SystemClock.h>
@@ -23,6 +22,7 @@
 #include <fstream>
 
 #include "frame_capture_intf.h"
+#include "Compressor.h"
 
 /* This is platform specific code, so make sure that we are compiling
    for correct architecture */
@@ -75,19 +75,24 @@ struct CWBPacketData {
   bool stop_cwb;
 };
 
+struct Metadata {
+  uint64_t qtimer_ticks = 0;
+  uint64_t fence_time = 0;
+};
+
 class FrameCaptureImpl : public FrameCaptureIntf, public CallbackQService,
-                         public VsyncCallbackHandler {
+                         public CompressorCallback {
  public:
   FrameCaptureImpl(DisplayInterface *display_intf, BufferAllocator *buffer_allocator,
                    BufferSyncHandler *sync_handler);
   int Init();
   int ProcessData(int opcode, std::vector<char *> data);
-  void OnVsync();
   void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
   enum {
     SET_FRAME_DUMP_CONFIG = 1,
     ENUM_MAX,
   };
+  void FillMetadata(struct CompStats &stats);
 
  private:
   int SetUpCWBConfig(std::vector<char *> input_data);
@@ -101,13 +106,12 @@ class FrameCaptureImpl : public FrameCaptureIntf, public CallbackQService,
   void DumpOutputBufferToFile();
   void DumpOutputBuffer(const BufferInfo &buffer_info, void *base);
   void SubmitCWBConfig();
-  int SetReadbackBuffer(const BufferInfo &info, shared_ptr<Fence> acquire_fence, CWBClient client);
+  int SetReadbackBuffer(const BufferInfo &info, shared_ptr<Fence> acquire_fence);
   uint64_t GetQtimerTicks();
 
   DisplayInterface *display_intf_ = nullptr;
   BufferAllocator *buffer_allocator_ = nullptr;
   BufferSyncHandler *sync_handler_ = nullptr;
-  VsyncHandler *vsync_handle_ = nullptr;
   DisplayConfigVariableInfo display_config_ = {};
   CwbConfig cwb_config_ = {};
   CwbState cwb_state_;
@@ -116,24 +120,35 @@ class FrameCaptureImpl : public FrameCaptureIntf, public CallbackQService,
   uint32_t dump_frame_index_ = 0;
 
   // buffer management
-  static const int kCWBBufferDepth = 10;
+  static const int kCWBBufferDepth = 20;
   std::mutex buffer_manage_lock_;
   std::list<BufferInfo> available_out_buffer_ = {};
   std::list<BufferInfo> dump_out_buffer_ = {};
   std::list<BufferInfo> currently_used_buffers_ = {};
   std::map<int, void *> fd_buffer_base_map_;
+  std::map<int, Metadata> metadata_map_;
   LayerBuffer output_buffer_ = {};
   int32_t pending_notify_ = 0;
 
   std::ofstream metadata_file_;
   std::ostringstream metadata_;
+  std::mutex metadata_lock_;
   FILE *cwb_fp_ = nullptr;
   std::future<void> cwb_dump_future_;
 
-  std::mutex vsync_lock_;
-  std::condition_variable cv;
-  std::future<void> cwb_vsync_future_;
+  std::future<void> cwb_trigger_future_;
+  std::condition_variable buf_cv_;
   bool trigger_cwb_ = false;
+  uint32_t notify_count_ = 0;
+  int InitCompressionCtx();
+  bool enable_compression_ = true;
+  Compressor* compressor_ = nullptr;
+  std::vector<BufferInfo> lz4_input_buffer_info_;
+  std::vector<BufferInfo> lz4_output_buffer_info_;
+  uint32_t dumped_frames_ = 0;
+  uint32_t requested_frames_ = 0;
+  std::vector<QueueItem> buffer_pool_;
+  float fwrite_time_ = 0;
 };
 
 }  // namespace sdm
