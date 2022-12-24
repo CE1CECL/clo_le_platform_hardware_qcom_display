@@ -7,7 +7,8 @@ AM_CFLAGS    = -Wno-missing-field-initializers -Wconversion \
                -std=c++11
 
 cpp_sources  = src/frame_capture_intf.cpp \
-               src/frame_capture_impl.cpp
+               src/frame_capture_impl.cpp \
+               src/Compressor.cpp
 
 lib_LTLIBRARIES = libframecapture.la
 libframecapture_la_CC = @CC@
@@ -17,7 +18,7 @@ libframecapture_la_CPPFLAGS = $(AM_CPPFLAGS)
 libframecapture_la_LIBADD = ../libdebug/libdisplaydebug.la
 libframecapture_la_LIBADD += ../dbus-qservice/libdbusqservice.la
 libframecapture_la_LIBADD += ../libvsynchandler/libvsynchandler.la
-libframecapture_la_LDFLAGS = -shared -avoid-version
+libframecapture_la_LDFLAGS = -shared -avoid-version -llz4
 libframecapture_la_CPPFLAGS += -I$(srcdir)/../libdebug
 libframecapture_la_CPPFLAGS += -I$(srcdir)/../include
 libframecapture_la_CPPFLAGS += -I$(srcdir)/../sdm/include/
