@@ -96,7 +96,7 @@ class FrameCaptureImpl : public FrameCaptureIntf, public CallbackQService,
 
  private:
   int SetUpCWBConfig(std::vector<char *> input_data);
-  int ParseCWBArg(const std::vector<char *> input_data, CWBPacketData *pkt);
+  int ParseCWBArg(const std::vector<char *> &input_data, CWBPacketData *pkt);
   int UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_index, int32_t field_index,
                          sdm::LayerRect *out_roi);
   int AllocateOutputBuffers(CwbConfig &cwb_config);

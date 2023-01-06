@@ -49,7 +49,7 @@ int FrameCaptureImpl::Init() {
   return 0;
 }
 
-int FrameCaptureImpl::ParseCWBArg(const std::vector<char *> input_data, CWBPacketData *pkt) {
+int FrameCaptureImpl::ParseCWBArg(const std::vector<char *> &input_data, CWBPacketData *pkt) {
   CwbConfig &cwb_config = pkt->cwb_config = {};
   int32_t &eye_index = pkt->eye_index = 0;
   int32_t &field_index = pkt->field_index = 0;
@@ -162,6 +162,7 @@ int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
   display_intf_->GetDisplayState(&display_state);
   if (display_state == kStateOff) {
     DLOGE("CWB requested on Powered-Off display.");
+    TeardownConcurrentWriteback();
     return -1;
   }
 
@@ -169,6 +170,7 @@ int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
                                &pkt.cwb_config.cwb_roi);
   if (err) {
     DLOGE("Invalid CWB ROI on Fsc panel");
+    TeardownConcurrentWriteback();
     return -1;
   }
 
@@ -177,6 +179,7 @@ int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
   sdm::LayerRect cwb_rect = pkt.cwb_config.cwb_roi;
   if (!Contains(disp_rect, cwb_rect)) {
     DLOGE("cwb roi is not within display roi");
+    TeardownConcurrentWriteback();
     return -1;
   }
 
@@ -186,6 +189,7 @@ int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
 
   if (AllocateOutputBuffers(pkt.cwb_config)) {
     DLOGE("Failed to allocate CWB buffers");
+    TeardownConcurrentWriteback();
     return -1;
   }
 
@@ -193,12 +197,14 @@ int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
 
   if (SetupCWBFile(available_out_buffer_.front())) {
     DLOGE("Failed to setup CWB file");
+    TeardownConcurrentWriteback();
     return -1;
   }
 
 
   if (enable_compression_ && InitCompressionCtx()) {
     DLOGE("Failed to initialize comp. ctx");
+    TeardownConcurrentWriteback();
     return -1;
   }
 
@@ -238,7 +244,7 @@ int FrameCaptureImpl::InitCompressionCtx() {
   CompressionConfig config = {};
   BufferInfo info = available_out_buffer_.front();
   config.buf_size = info.alloc_buffer_info.size;
-  config.target_time = 1000/static_cast<float>(display_config_.fps);
+  config.target_time = 1000 / static_cast<float>(display_config_.fps);
   config.dynamic_comp_ratio = true;
 
   if (compressor_->Init(config, cwb_fp_, this) != 0) {
@@ -290,73 +296,69 @@ int FrameCaptureImpl::InitCompressionCtx() {
 }
 
 void FrameCaptureImpl::DumpOutputBufferToFile() {
-  struct sched_param param = {0};
-  param.sched_priority = 2;
-  if (sched_setscheduler(0, SCHED_FIFO | SCHED_RESET_ON_FORK, &param) != 0) {
-    DLOGE("Couldn't set SCHED_FIFO: %d", errno);
-  }
+  SetRealTimePriority();
 
   bool exit = false;
   while (!exit) {
-      BufferInfo buffer_info = {};
-      {
-        std::unique_lock<std::mutex> lock(buffer_manage_lock_);
-        if (dump_out_buffer_.empty()) {
-          if (currently_used_buffers_.empty() && !trigger_cwb_) {
-            exit = true;
-            continue;
-          }
-          buf_cv_.wait(lock);
-        }
-        if (dump_out_buffer_.empty()) {  // spurious wakeup.
+    BufferInfo buffer_info = {};
+    {
+      std::unique_lock<std::mutex> lock(buffer_manage_lock_);
+      if (dump_out_buffer_.empty()) {
+        if (currently_used_buffers_.empty() && !trigger_cwb_) {
+          exit = true;
           continue;
         }
-        buffer_info = dump_out_buffer_.front();
-        dump_out_buffer_.pop_front();
-        if (enable_compression_) {
-          uint32_t slot = 0;
-          for (uint32_t i = 0; i < lz4_input_buffer_info_.size(); i++) {
-            if (buffer_info.alloc_buffer_info.fd ==
-                lz4_input_buffer_info_.at(i).alloc_buffer_info.fd) {
-              DLOGV("found slot: %d for fd: %d", i, buffer_info.alloc_buffer_info.fd);
-              slot = i;
-              break;
-            }
+        buf_cv_.wait(lock);
+      }
+      if (dump_out_buffer_.empty()) {  // spurious wakeup.
+        continue;
+      }
+      buffer_info = dump_out_buffer_.front();
+      dump_out_buffer_.pop_front();
+      if (enable_compression_) {
+        uint32_t slot = 0;
+        for (uint32_t i = 0; i < lz4_input_buffer_info_.size(); i++) {
+          if (buffer_info.alloc_buffer_info.fd ==
+              lz4_input_buffer_info_.at(i).alloc_buffer_info.fd) {
+            DLOGV("found slot: %d for fd: %d", i, buffer_info.alloc_buffer_info.fd);
+            slot = i;
+            break;
           }
-          QueueItem item = buffer_pool_.at(slot);
-          item.frame_number = dumped_frames_;
-          item.input_fd = buffer_info.alloc_buffer_info.fd;
-          compressor_->QueueBuffer(item);
-          dumped_frames_++;
-          if (dumped_frames_ == dump_frame_count_) {
-            // Dumped all frames.
-            exit = true;
-          }
-          buf_cv_.notify_all();
-          continue;
         }
-      }
-
-      DumpOutputBuffer(buffer_info, fd_buffer_base_map_[buffer_info.alloc_buffer_info.fd]);
-
-      {
-        std::lock_guard<std::mutex> lock(metadata_lock_);
-        metadata_ << dumped_frames_ << ", " <<
-                     metadata_map_[buffer_info.alloc_buffer_info.fd].qtimer_ticks << ", " <<
-                     metadata_map_[buffer_info.alloc_buffer_info.fd].fence_time << ", " <<
-                     fwrite_time_ << ", 0, 0, 0" << std::endl;
-      }
-
-      {
-        std::lock_guard<std::mutex> lock(buffer_manage_lock_);
-        available_out_buffer_.push_back(buffer_info);
-        buf_cv_.notify_all();
+        QueueItem item = buffer_pool_.at(slot);
+        item.frame_number = dumped_frames_;
+        item.input_fd = buffer_info.alloc_buffer_info.fd;
+        compressor_->QueueBuffer(item);
         dumped_frames_++;
         if (dumped_frames_ == dump_frame_count_) {
           // Dumped all frames.
           exit = true;
         }
+        buf_cv_.notify_all();
+        continue;
       }
+    }
+
+    DumpOutputBuffer(buffer_info, fd_buffer_base_map_[buffer_info.alloc_buffer_info.fd]);
+
+    {
+      std::lock_guard<std::mutex> lock(metadata_lock_);
+      metadata_ << dumped_frames_ << ", " <<
+                   metadata_map_[buffer_info.alloc_buffer_info.fd].qtimer_ticks << ", " <<
+                   metadata_map_[buffer_info.alloc_buffer_info.fd].fence_time << ", " <<
+                   fwrite_time_ << ", 0, 0, 0" << std::endl;
+    }
+
+    {
+      std::lock_guard<std::mutex> lock(buffer_manage_lock_);
+      available_out_buffer_.push_back(buffer_info);
+      buf_cv_.notify_all();
+      dumped_frames_++;
+      if (dumped_frames_ == dump_frame_count_) {
+        // Dumped all frames.
+        exit = true;
+      }
+    }
   }
 }
 
@@ -393,6 +395,7 @@ int FrameCaptureImpl::SetReadbackBuffer(const BufferInfo &info, shared_ptr<Fence
   output_buffer_.acquire_fence = acquire_fence;
   output_buffer_.handle_id = info.alloc_buffer_info.fd;
   output_buffer_.size = info.alloc_buffer_info.size;
+  output_buffer_.usage = info.alloc_buffer_info.usage;
 
   if (output_buffer_.format == kFormatInvalid) {
     DLOGE("Format is not supported by SDM");
@@ -423,7 +426,10 @@ void FrameCaptureImpl::NotifyCwbDone(int32_t status, const LayerBuffer& buffer) 
 
     for (auto it = currently_used_buffers_.begin(); it != currently_used_buffers_.end(); ++it) {
       if (it->alloc_buffer_info.fd == buffer.planes[0].fd) {
-        metadata_map_[buffer.planes[0].fd] = data;
+        {
+          std::lock_guard<std::mutex> lock(metadata_lock_);
+          metadata_map_[buffer.planes[0].fd] = data;
+        }
         dump_out_buffer_.push_back(*it);
         currently_used_buffers_.erase(it);
         break;
@@ -435,11 +441,7 @@ void FrameCaptureImpl::NotifyCwbDone(int32_t status, const LayerBuffer& buffer) 
 }
 
 void FrameCaptureImpl::SubmitCWBConfig() {
-  struct sched_param param = {0};
-  param.sched_priority = 2;
-  if (sched_setscheduler(0, SCHED_FIFO | SCHED_RESET_ON_FORK, &param) != 0) {
-    DLOGE("Couldn't set SCHED_FIFO: %d", errno);
-  }
+  SetRealTimePriority();
 
   clock_t begin_time = clock();
   bool exit = false;
@@ -497,7 +499,7 @@ void FrameCaptureImpl::SubmitCWBConfig() {
     }
   }
   float time_taken = (static_cast<float>(clock() - begin_time) / 1000.f);
-  float dump_eff = ((1000.0/display_config_.fps) * dump_frame_count_) / time_taken;
+  float dump_eff = ((1000.0 / display_config_.fps) * dump_frame_count_) / time_taken;
   DLOGV("Waiting for dump thread to exit. Time taken for %d frames: %f ms eff: %f",
          dump_frame_count_, time_taken, dump_eff);
   cwb_dump_future_.get();
@@ -534,7 +536,6 @@ int FrameCaptureImpl::TeardownConcurrentWriteback() {
   available_out_buffer_.clear();
   dump_out_buffer_.clear();
   currently_used_buffers_.clear();
-  metadata_map_.clear();
   lz4_input_buffer_info_.clear();
   lz4_output_buffer_info_.clear();
   trigger_cwb_ = false;
@@ -544,12 +545,16 @@ int FrameCaptureImpl::TeardownConcurrentWriteback() {
   }
 
   // dumping the metadata
-  if (metadata_file_.is_open()) {
+  {
     std::lock_guard<std::mutex> lock(metadata_lock_);
-    metadata_file_ << metadata_.str();
-    metadata_file_.close();
+    metadata_map_.clear();
+    if (metadata_file_.is_open()) {
+      metadata_file_ << metadata_.str();
+      metadata_file_.close();
+    }
+    metadata_.str(std::string());
   }
-  metadata_.str(std::string());
+
   cwb_state_.cwb_client = kCWBClientNone;
   cwb_state_.cwb_status = CWBStatus::kCWBAvailable;
 
@@ -582,10 +587,13 @@ int FrameCaptureImpl::SetupCWBFile(BufferInfo buffer_info) {
 
   // Setup metadata file
   snprintf(dump_file_name, sizeof(dump_file_name), "%s/fcm_metadata.txt", dir_path);
-  metadata_file_.open(dump_file_name, std::ios::out | std::ios::trunc);
-  if (!metadata_file_.is_open()) {
-    DLOGE("Failed to open metadata_fp_ file");
-    return -1;
+  {
+    std::lock_guard<std::mutex> lock(metadata_lock_);
+    metadata_file_.open(dump_file_name, std::ios::out | std::ios::trunc);
+    if (!metadata_file_.is_open()) {
+      DLOGE("Failed to open metadata_fp_ file");
+      return -1;
+    }
   }
 
   return 0;
@@ -599,7 +607,16 @@ int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_ind
 
   uint32_t lm_width = display_config_.x_pixels / 2;
   uint32_t lm_height = display_config_.y_pixels;
-  uint32_t display_height = display_config_.y_pixels / display_config_.num_fsc_fields;
+  uint32_t eye_width = lm_width * display_config_.num_fsc_fields;
+  uint32_t eye_height = lm_height / display_config_.num_fsc_fields;
+
+  if ((INT(cwb_roi.left) % display_config_.num_fsc_fields != 0) ||
+      (INT(cwb_roi.top) % display_config_.num_fsc_fields != 0) ||
+      (INT(cwb_roi.right) % display_config_.num_fsc_fields != 0) ||
+      (INT(cwb_roi.bottom) % display_config_.num_fsc_fields != 0)) {
+    DLOGE("ROI should be multiple of %d", display_config_.num_fsc_fields);
+    return -1;
+  }
 
   if (cwb_roi == (sdm::LayerRect){0, 0, 0, 0}) {
     // Client has not specified any ROI, Update the roi based on eye_index and field_index
@@ -608,8 +625,9 @@ int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_ind
     out_roi->right = lm_width;
     out_roi->bottom = lm_height;
   } else {
-    if ((cwb_roi.top != 0) || (cwb_roi.bottom != display_height)) {
-      DLOGE("ROI top and bottom shoudl be 0 and %d", display_height);
+    if ((cwb_roi.top != 0) || (cwb_roi.bottom != eye_height) || (cwb_roi.right > eye_width)) {
+      DLOGE("Invalid ROI [l t r b] : [%f %f %f %f]", cwb_roi.left, cwb_roi.top,
+             cwb_roi.right, cwb_roi.bottom);
       return -1;
     }
     out_roi->left = cwb_roi.left / display_config_.num_fsc_fields;
@@ -627,11 +645,11 @@ int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_ind
     out_roi->bottom /= display_config_.num_fsc_fields;
   }
   if (field_index == kGreenFscField) {
-    out_roi->top += display_height + 1;
-    out_roi->bottom -= display_height;
+    out_roi->top += eye_height;
+    out_roi->bottom -= eye_height;
   }
   if (field_index == kBlueFscField) {
-    out_roi->top += display_height * 2 + 1;
+    out_roi->top += eye_height * 2;
   }
 
   return 0;
