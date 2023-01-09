@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -498,6 +498,7 @@ struct Layer {
   uint64_t layer_id = 0;                           //!< A Unique Layer Id which will persist across
                                                    //!< frames until layer gets removed from stack,
                                                    //!< if LayerStackFlag layer_id_support is True.
+  uint8_t plane_bg_alpha = 0xff;                   //!< BG Alpha value applied to the whole layer.
 };
 
 /*! @brief This structure defines the color space + transfer of a given layer.

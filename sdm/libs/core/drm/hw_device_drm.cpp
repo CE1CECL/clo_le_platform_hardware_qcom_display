@@ -30,7 +30,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -152,6 +152,7 @@ using sde_drm::DRMCrtcInfo;
 using sde_drm::DRMCWbCaptureMode;
 using sde_drm::DRMCacheState;
 using sde_drm::DRMBufferMode;
+using sde_drm::DRMColorComponent;
 
 namespace sdm {
 
@@ -318,6 +319,7 @@ static void GetDRMFormat(LayerBufferFormat format, uint32_t *drm_format,
       break;
     default:
       DLOGW("Unsupported format %s", GetFormatString(format));
+      break;
   }
 }
 
@@ -1514,50 +1516,39 @@ void HWDeviceDRM::SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_lay
           SetMultiRectMode(pipe_info->flags, &multirect_mode);
           drm_atomic_intf_->Perform(DRMOps::PLANE_SET_MULTIRECT_MODE, pipe_id, multirect_mode);
 
+          // set R, G, B color component only in case of FSC to RGB display.
+          DRMColorComponent color_component;
+          if (!hw_panel_info_.fsc_panel) {
+            SetColorComponent(layer.input_buffer.planes[0].field, &color_component);
+            drm_atomic_intf_->Perform(DRMOps::PLANE_SET_COLOR_COMPONENT, pipe_id, color_component);
+          }
+
           SetSsppTonemapFeatures(pipe_info);
-
+          // Set traffic shapper for ONLY FSC panel.
           if (hw_panel_info_.fsc_panel) {
-            // prefill size will be ZERO for all the fields
             drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_SIZE, pipe_id, 0);
-
-            /*INFO:
-            field_prefill = v_active * (i % num_fsc_fields); // R field v_active is ZERO
-            don't program field_prefill exactly so reduce some prefill i.e 40 lines
-
-            prefill = (fps_ms / v_total) * (v_fp + v_pw + field_prefill - kEarlyPrefil);
-            */
-
-            float fps_ms = (1000 / FLOAT(display_attributes_[index].fps)) * 1000;
-            int num_fsc_fields = hw_panel_info_.num_fsc_fields;
-            int v_front_porch = display_attributes_[index].v_front_porch / num_fsc_fields;
-            int v_pulse_width = display_attributes_[index].v_pulse_width / num_fsc_fields;
-            int v_active = display_attributes_[index].y_pixels / num_fsc_fields;
-            int v_back_porch = display_attributes_[index].v_back_porch / num_fsc_fields;
-
-            int v_total = display_attributes_[index].y_pixels + v_front_porch + v_back_porch
-                          + v_pulse_width;
-            int field_prefill = v_active * (i % num_fsc_fields);
-            uint64_t prefill_time = (fps_ms / v_total) * (v_front_porch + v_pulse_width
-                                     + field_prefill - kEarlyPrefil);
-
-            // For R field, prefill will be ZERO
-            prefill_time = (i % num_fsc_fields) ? prefill_time : 0;
-
-            DLOGI_IF(kTagDriverConfig, "fps_ms:%f, v_total:%d, v_front_porch:%d, v_pulse_width:%d"
-                     "v_active:%d, num_fsc_fields:%d, v_back_porch:%d, kEarlyPrefil:%d, i:%d",
-                     fps_ms, v_total, v_front_porch, v_pulse_width, v_active, num_fsc_fields,
-                     v_back_porch, kEarlyPrefil, i);
-            DLOGI_IF(kTagDriverConfig, "field:%d and prefill %" PRIu64 "\n", i, prefill_time);
-            drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_TIME, pipe_id, prefill_time);
+            int field = i % hw_panel_info_.num_fsc_fields;
+            DLOGI_IF(kTagDriverConfig, "layer:%d field:%d and prefill %f", i, field,
+                     qos_data.fsc_prefill.at(field));
+            drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_TIME, pipe_id,
+                                      qos_data.fsc_prefill.at(field));
             drm_atomic_intf_->Perform(DRMOps::PLANES_BUFFER_MODE, pipe_id, DRMBufferMode::SINGLE);
-            // Set the cache type.
-            if (i < num_fsc_fields) {
+          }
+
+          // Set the cache type for FSC and RGB panel.
+          if (hw_layers_info->flags.system_cache) {
+            if (i < hw_panel_info_.num_fsc_fields) {
               drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
                                         SDE_SYSCACHE_LLCC_DISP_LEFT);
             } else {
               drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
                                         SDE_SYSCACHE_LLCC_DISP_RIGHT);
             }
+          }
+
+          // set background alpha only for FSC to RGB panel.
+          if (!hw_panel_info_.fsc_panel && hw_layers_info->flags.system_cache) {
+            drm_atomic_intf_->Perform(DRMOps::PLANE_SET_BG_ALPHA, pipe_id, layer.plane_bg_alpha);
           }
         }
 
@@ -2545,6 +2536,24 @@ void HWDeviceDRM::SetMultiRectMode(const uint32_t flags, DRMMultiRectMode *targe
     if (flags & kMultiRectParallelMode) {
       *target = DRMMultiRectMode::PARALLEL;
     }
+  }
+}
+
+void HWDeviceDRM::SetColorComponent(FSCBufferField field, DRMColorComponent *target) {
+  *target = DRMColorComponent::NONE;
+  switch (field) {
+    case kFieldR1:
+      *target = DRMColorComponent::RED;
+      break;
+    case kFieldG1:
+      *target = DRMColorComponent::GREEN;
+      break;
+    case kFieldB1:
+      *target = DRMColorComponent::BLUE;
+      break;
+    default:
+      DLOGI("DRMColorComponent none field %d", field);
+      break;
   }
 }
 

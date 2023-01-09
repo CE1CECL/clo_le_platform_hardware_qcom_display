@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -2847,10 +2847,16 @@ void DisplayBase::CommitLayerParams(LayerStack *layer_stack) {
     return;
   }
 
+  #ifdef SDM_VIRTUAL_DRIVER
   if (display_attributes_.fsc_panel) {
+    return;
+  }
+  #else
+  if (display_attributes_.num_fsc_fields) {
     DLOGI("fsd panel, no need to update buffers fds");
     return;
   }
+  #endif
 
   // Copy the acquire fence from clients layers  to HWLayers
   uint32_t hw_layers_count = UINT32(disp_layer_stack_.info.hw_layers.size());

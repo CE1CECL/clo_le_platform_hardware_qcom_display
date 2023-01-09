@@ -30,7 +30,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -187,6 +187,12 @@ static uint8_t SKIP_BLENDING = 4;
 static uint8_t BUFFER_INDEPENDENT = 0;
 static uint8_t BUFFER_SINGLE = 1;
 
+// Color Component
+static uint8_t COMP_NONE = 0;
+static uint8_t COMP_RED = 1;
+static uint8_t COMP_GREEN = 2;
+static uint8_t COMP_BLUE = 3;
+
 static void SetRect(DRMRect &source, drm_clip_rect *target) {
   target->x1 = uint16_t(source.left);
   target->y1 = uint16_t(source.top);
@@ -273,6 +279,25 @@ static void PopulateMultiRectModes(drmModePropertyRes *prop) {
       }
     }
     multirect_modes_populated = true;
+  }
+}
+
+static void PopulateColorComponents(drmModePropertyRes *prop) {
+  static bool color_componenets_populated = false;
+  if (!color_componenets_populated) {
+    for (auto i = 0; i < prop->count_enums; i++) {
+      string enum_name(prop->enums[i].name);
+      if (enum_name == "comp_none") {
+        COMP_NONE = prop->enums[i].value;
+      } else if (enum_name == "comp_r") {
+        COMP_RED = prop->enums[i].value;
+      } else if (enum_name == "comp_g") {
+        COMP_GREEN = prop->enums[i].value;
+      } else if (enum_name == "comp_b") {
+        COMP_BLUE = prop->enums[i].value;
+      }
+    }
+    color_componenets_populated = true;
   }
 }
 
@@ -728,6 +753,9 @@ void DRMPlane::ParseProperties() {
       PopulateBlendType(info);
     } else if (prop_enum == DRMProperty::BUFFER_MODE) {
       PopulateBufferModes(info);
+    } else if (prop_enum == DRMProperty::COLOR_COMPONENT) {
+      PopulateColorComponents(info);
+      plane_type_info_.color_component_prop_present = true;
     }
 
     prop_mgr_.SetPropertyId(prop_enum, info->prop_id);
@@ -1213,6 +1241,18 @@ void DRMPlane::Perform(DRMOps code, drmModeAtomicReq *req, va_list args) {
       DRM_LOGD("Plane %d: Setting buffer mode %d", obj_id, buffer_mode);
     } break;
 
+    case DRMOps::PLANE_SET_BG_ALPHA: {
+      uint32_t bg_alpha = va_arg(args, uint32_t);
+      prop_id = prop_mgr_.GetPropertyId(DRMProperty::BG_ALPHA);
+      AddProperty(req, obj_id, prop_id, bg_alpha, true /* cache */, tmp_prop_val_map_);
+      DRM_LOGV("Plane %d: Setting bg_alpha %d", obj_id, bg_alpha);
+    } break;
+
+    case DRMOps::PLANE_SET_COLOR_COMPONENT: {
+      DRMColorComponent drm_color_component = (DRMColorComponent)va_arg(args, uint32_t);
+      SetColorComponent(req, drm_color_component);
+    } break;
+
     default:
       DRM_LOGE("Invalid opcode %d for DRM Plane %d", code, obj_id);
   }
@@ -1289,6 +1329,34 @@ void DRMPlane::SetMultiRectMode(drmModeAtomicReq *req, DRMMultiRectMode drm_mult
     auto prop_id = prop_mgr_.GetPropertyId(DRMProperty::MULTIRECT_MODE);
     AddProperty(req, obj_id, prop_id, multirect_mode, true /* cache */, tmp_prop_val_map_);
     DRM_LOGD("Plane %d: Setting multirect_mode %d", obj_id, multirect_mode);
+}
+
+void DRMPlane::SetColorComponent(drmModeAtomicReq *req, DRMColorComponent drm_color_component) {
+    if (!plane_type_info_.color_component_prop_present) {
+      return;
+    }
+    uint32_t obj_id = drm_plane_->plane_id;
+    uint32_t color_component = COMP_NONE;
+    switch (drm_color_component) {
+      case DRMColorComponent::NONE:
+        color_component = COMP_NONE;
+        break;
+      case DRMColorComponent::RED:
+        color_component = COMP_RED;
+        break;
+      case DRMColorComponent::GREEN:
+        color_component = COMP_GREEN;
+        break;
+      case DRMColorComponent::BLUE:
+        color_component = COMP_BLUE;
+        break;
+      default:
+        DRM_LOGE("Invalid color component %d to set on plane %d", drm_color_component, obj_id);
+        break;
+    }
+    auto prop_id = prop_mgr_.GetPropertyId(DRMProperty::COLOR_COMPONENT);
+    AddProperty(req, obj_id, prop_id, color_component, true /* cache */, tmp_prop_val_map_);
+    DRM_LOGD("Plane %d: Setting color_component %d", obj_id, color_component);
 }
 
 void DRMPlane::Unset(bool is_commit, drmModeAtomicReq *req) {

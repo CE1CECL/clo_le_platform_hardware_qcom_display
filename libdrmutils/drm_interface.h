@@ -30,7 +30,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -240,6 +240,18 @@ enum struct DRMOps {
    *      uint32_t - independent or single
    */
   PLANES_BUFFER_MODE,
+  /*
+   * Op: Sets plane background alpha
+   * Arg: uint32_t - Plane ID
+   *      uint32_t - alpha value
+   */
+  PLANE_SET_BG_ALPHA,
+  /*
+   * Op: Sets plane component color
+   * Arg: uint32_t - Plane ID
+   *      uint32_t - component color value
+   */
+  PLANE_SET_COLOR_COMPONENT,
   /*
    * Op: Activate or deactivate a CRTC
    * Arg: uint32_t - CRTC ID
@@ -727,6 +739,7 @@ struct DRMPlaneTypeInfo {
   bool block_sec_ui = false;
   int32_t pipe_idx = -1;
   int32_t demura_block_capability = -1;
+  bool color_component_prop_present = false;
 };
 
 // All DRM Planes as map<Plane_id , plane_type_info> listed from highest to lowest priority
@@ -1111,6 +1124,13 @@ enum struct DRMCompressionMode {
 enum struct DRMBufferMode {
   INDEPENDENT = 0,
   SINGLE,
+};
+
+enum struct DRMColorComponent {
+  NONE = 0,
+  RED,
+  GREEN,
+  BLUE,
 };
 
 /* DRM Atomic Request Property Set.
