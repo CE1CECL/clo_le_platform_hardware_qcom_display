@@ -27,6 +27,11 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DISPLAY_NULL_H__
 #define __DISPLAY_NULL_H__
 
@@ -72,6 +77,7 @@ class DisplayNull : public DisplayInterface {
   virtual void FlushConcurrentWriteback() {}
   virtual void ScreenRefresh() { }
   virtual bool IsWriteBackSupportedFormat(const LayerBufferFormat &format) { return false; }
+  virtual bool HandleCwbTeardown() { return false; }
 
   MAKE_NO_OP(CommitOrPrepare(LayerStack *))
   MAKE_NO_OP(PrePrepare(LayerStack *))
@@ -138,11 +144,13 @@ class DisplayNull : public DisplayInterface {
   MAKE_NO_OP(SetStcColorMode(const snapdragoncolor::ColorMode &))
   MAKE_NO_OP(ClearLUTs())
   MAKE_NO_OP(IsSupportedOnDisplay(SupportedDisplayFeature feature, uint32_t *supported))
-  MAKE_NO_OP(GetCwbBufferResolution(CwbTapPoint, uint32_t *, uint32_t *))
+  MAKE_NO_OP(GetCwbBufferResolution(CwbConfig *, uint32_t *, uint32_t *))
   MAKE_NO_OP(NotifyDisplayCalibrationMode(bool))
   MAKE_NO_OP(GetOutputBufferAcquireFence(shared_ptr<Fence> *))
   MAKE_NO_OP(DestroyLayer())
   MAKE_NO_OP(SetAlternateDisplayConfig(uint32_t *))
+  MAKE_NO_OP(ForceToneMapUpdate(LayerStack *layer_stack));
+  MAKE_NO_OP(CaptureCwb(const LayerBuffer &, const CwbConfig &));
 
  protected:
   DisplayConfigVariableInfo default_variable_config_ = {};

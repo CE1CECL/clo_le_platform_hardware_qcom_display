@@ -17,6 +17,11 @@
  * limitations under the License.
  */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __HWC_DISPLAY_H__
 #define __HWC_DISPLAY_H__
 
@@ -85,23 +90,6 @@ enum CWBClient {
   kCWBClientColor,      // Internal client i.e. Color Manager
   kCWBClientExternal,   // External client calling through private APIs
   kCWBClientComposer,   // Client to HWC i.e. SurfaceFlinger
-};
-
-enum CWBStatus {
-  kCWBAvailable,     // Available to accept new CWB request
-  kCWBConfigure,     // CWB is Configured in the current frame
-  kCWBTeardown,      // CWB tear down in the current frame. Frame's Retire fence would be cached.
-                     // New CWB requests coming in are rejected until this retire fence signals.
-  kCWBPostTeardown,  // CWB teardown done in previous frame.
-};
-
-struct CwbState {
-  hwc2_display_t cwb_disp_id = -1;                          // display id on which cwb is either
-                                                            // requested, active or tearing down.
-  CWBClient cwb_client = kCWBClientNone;                    // the client actively performing cwb.
-  CWBStatus cwb_status = CWBStatus::kCWBAvailable;          // current cwb statuss
-  shared_ptr<Fence> teardown_frame_retire_fence = nullptr;  // cache cwb disable frame retire fence
-                                                            // to reject requests until it signals.
 };
 
 struct TransientRefreshRateInfo {
@@ -193,7 +181,7 @@ class HWCDisplay : public DisplayEventHandler {
   virtual HWC2::Error SetFrameDumpConfig(uint32_t count, uint32_t bit_mask_layer_type,
                                          int32_t format);
   virtual HWC2::Error SetFrameDumpConfig(uint32_t count, uint32_t bit_mask_layer_type,
-                                         int32_t format, const CwbConfig &cwb_config);
+                                         int32_t format, CwbConfig &cwb_config);
   virtual DisplayError SetMaxMixerStages(uint32_t max_mixer_stages);
   virtual DisplayError ControlPartialUpdate(bool enable, uint32_t *pending) {
     return kErrorNotSupported;
@@ -215,7 +203,7 @@ class HWCDisplay : public DisplayEventHandler {
   virtual void Dump(std::ostringstream *os);
 
   // CWB related methods
-  virtual int GetCwbBufferResolution(CwbTapPoint cwb_tappoint, uint32_t *x_pixels,
+  virtual int GetCwbBufferResolution(CwbConfig *cwb_config, uint32_t *x_pixels,
                                      uint32_t *y_pixels);
   virtual HWC2::Error SetReadbackBuffer(const native_handle_t *buffer,
                                         shared_ptr<Fence> acquire_fence, CwbConfig cwb_config,
@@ -465,6 +453,7 @@ class HWCDisplay : public DisplayEventHandler {
   virtual DisplayError HistogramEvent(int source_fd, uint32_t blob_id);
   virtual DisplayError HandleEvent(DisplayEvent event);
   virtual DisplayError HandleQsyncState(const QsyncEventData &qsync_data);
+  virtual void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
   virtual void DumpOutputBuffer(const BufferInfo &buffer_info, void *base,
                                 shared_ptr<Fence> &retire_fence);
   virtual HWC2::Error PrepareLayerStack(uint32_t *out_num_types, uint32_t *out_num_requests);
@@ -513,8 +502,6 @@ class HWCDisplay : public DisplayEventHandler {
   void SetDrawMethod();
 
   // CWB related methods
-  void SetCwbState();
-  void ResetCwbState();
   void HandleFrameOutput();
   void HandleFrameDump();
   virtual void HandleFrameCapture(){};
@@ -586,16 +573,6 @@ class HWCDisplay : public DisplayEventHandler {
   bool animating_ = false;
   DisplayDrawMethod draw_method_ = kDrawDefault;
 
-  // CWB state & configuration
-  CwbConfig cwb_config_ = {};
-  static CwbState cwb_state_;
-  static std::mutex cwb_state_lock_;  // cwb state lock. Set before accesing or updating cwb_state_
-
-  // Readback buffer configuration
-  LayerBuffer output_buffer_ = {};
-  bool readback_buffer_queued_ = false;
-  bool readback_configured_ = false;
-
   // Members for N frame dump to file
   bool dump_output_to_file_ = false;
   uint32_t dump_frame_count_ = 0;
@@ -603,12 +580,17 @@ class HWCDisplay : public DisplayEventHandler {
   bool dump_input_layers_ = false;
   BufferInfo output_buffer_info_ = {};
   void *output_buffer_base_ = nullptr;  // points to base address of output_buffer_info_
+  CwbConfig output_buffer_cwb_config_ = {};
 
   // Members for 1 frame capture in a client provided buffer
   bool frame_capture_buffer_queued_ = false;
   int frame_capture_status_ = -EAGAIN;
   uint32_t geometry_changes_ = GeometryChanges::kNone;
   bool is_multi_display_ = false;
+  std::map<uint64_t, CWBClient> cwb_buffer_map_ = {};
+  std::mutex cwb_mutex_;
+  std::condition_variable cwb_cv_;
+  DisplayError cwb_capture_status_ = kErrorNone;
 
  private:
   bool CanSkipSdmPrepare(uint32_t *num_types, uint32_t *num_requests);

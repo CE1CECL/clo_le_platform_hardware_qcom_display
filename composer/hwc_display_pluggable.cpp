@@ -27,6 +27,11 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #include <cutils/properties.h>
 #include <utils/constants.h>
 #include <utils/debug.h>
@@ -149,7 +154,6 @@ HWC2::Error HWCDisplayPluggable::PreValidateDisplay(bool *exit_validate) {
     MarkLayersForClientComposition();
   }
 
-  SetCwbState();
   *exit_validate = false;
 
   return status;
@@ -172,19 +176,10 @@ HWC2::Error HWCDisplayPluggable::PostCommitLayerStack(shared_ptr<Fence> *out_ret
   auto status = HWC2::Error::None;
 
   HandleFrameOutput();
-  {
-    std::lock_guard<std::mutex> lock(cwb_state_lock_);
-    if (flush_ && cwb_state_.cwb_client == kCWBClientNone) {
-      ResetCwbState();
-      display_intf_->FlushConcurrentWriteback();
-    } else if (cwb_state_.cwb_status == CWBStatus::kCWBTeardown) {  // cwb teardown frame.
-      cwb_state_.teardown_frame_retire_fence = layer_stack_.retire_fence;
-      cwb_state_.cwb_disp_id = -1;
-      cwb_state_.cwb_status = CWBStatus::kCWBPostTeardown;
-      DLOGV_IF(kTagClient, "CWB display id = %d , cwb status = %d", cwb_state_.cwb_disp_id,
-               cwb_state_.cwb_status);
-    }
-  }  // releasing the cwb state lock
+
+  if (flush_ && layer_stack_.output_buffer == nullptr) {
+    display_intf_->FlushConcurrentWriteback();
+  }
   status = HWCDisplay::PostCommitLayerStack(out_retire_fence);
 
   return status;

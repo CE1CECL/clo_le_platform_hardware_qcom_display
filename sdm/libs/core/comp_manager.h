@@ -69,6 +69,7 @@
 #include <vector>
 #include <string>
 #include <map>
+#include <mutex>
 
 #include "strategy.h"
 #include "resource_default.h"
@@ -76,7 +77,14 @@
 
 namespace sdm {
 
-class CompManager {
+class CompManagerEventHandler {
+ public:
+  virtual ~CompManagerEventHandler() {}
+  virtual void NotifyCwbDone(int32_t status, const LayerBuffer& buffer) = 0;
+  virtual void Refresh() = 0;
+};
+
+class CompManager : public CwbCallback {
  public:
   DisplayError Init(const HWResourceInfo &hw_res_info_, ExtensionInterface *extension_intf,
                     BufferAllocator *buffer_allocator, SocketHandler *socket_handler);
@@ -86,7 +94,7 @@ class CompManager {
                                const HWPanelInfo &hw_panel_info,
                                const HWMixerAttributes &mixer_attributes,
                                const DisplayConfigVariableInfo &fb_config, Handle *display_ctx,
-                               HWQosData *qos_data);
+                               HWQosData *qos_data, CompManagerEventHandler *event_handler);
   DisplayError UnregisterDisplay(Handle display_ctx);
   DisplayError ReconfigureDisplay(Handle display_ctx, const HWDisplayAttributes &display_attributes,
                                   const HWPanelInfo &hw_panel_info,
@@ -120,11 +128,11 @@ class CompManager {
                                  const std::vector<PrimariesTransfer> &colormodes_cs);
   DisplayError SetBlendSpace(Handle display_ctx, const PrimariesTransfer &blend_space);
   void HandleSecureEvent(Handle display_ctx, SecureEvent secure_event);
-  void SetSafeMode(bool enable) { safe_mode_ = enable; }
-  bool IsSafeMode() { return safe_mode_; }
+  void SetSafeMode(bool enable);
+  bool IsSafeMode();
   void GenerateROI(Handle display_ctx, DispLayerStack *disp_layer_stack);
   DisplayError CheckEnforceSplit(Handle comp_handle, uint32_t new_refresh_rate);
-  DppsControlInterface* GetDppsControlIntf() { return dpps_ctrl_intf_; }
+  DppsControlInterface* GetDppsControlIntf();
   bool CheckResourceState(Handle display_ctx, bool *res_exhausted, HWDisplayAttributes attr);
   bool IsRotatorSupportedFormat(LayerBufferFormat format);
   DisplayError SetDrawMethod(Handle display_ctx, const DisplayDrawMethod &draw_method);
@@ -133,14 +141,10 @@ class CompManager {
   DisplayError ReserveDemuraFetchResources(const uint32_t &display_id,
                                            const int8_t &preferred_rect);
   DisplayError GetDemuraFetchResources(Handle display_ctx, FetchResourceList *frl);
-  void SetDemuraStatus(bool status) { demura_enabled_ = status; }
-  bool GetDemuraStatus() { return demura_enabled_; }
-  void SetDemuraStatusForDisplay(const int32_t &display_id, bool status) {
-    display_demura_status_[display_id] = status;
-  }
-  bool GetDemuraStatusForDisplay(const int32_t &display_id) {
-    return display_demura_status_[display_id];
-  }
+  void SetDemuraStatus(bool status);
+  bool GetDemuraStatus();
+  void SetDemuraStatusForDisplay(const int32_t &display_id, bool status);
+  bool GetDemuraStatusForDisplay(const int32_t &display_id);
   DisplayError SetMaxSDEClk(Handle display_ctx, uint32_t clk);
   void GetRetireFence(Handle display_ctx, shared_ptr<Fence> *retire_fence);
   void NeedsValidate(Handle display_ctx, bool *needs_validate);
@@ -149,6 +153,10 @@ class CompManager {
   DisplayError GetIllumination(uint32_t eye, const IlluminationConfig &in_config,
                                IlluminationConfig *out_config);
   DisplayError GetPixelShiftData(std::vector<PixelShiftConfig> *pixel_shift_config);
+  DisplayError CaptureCwb(Handle display_ctx, const LayerBuffer &buffer, const CwbConfig &config);
+  bool HandleCwbTeardown(Handle display_ctx);
+  virtual void NotifyCwbDone(int32_t display_id, int32_t status, const LayerBuffer& buffer);
+  virtual void TriggerRefresh(int32_t display_id);
 
  private:
   static const int kMaxThermalLevel = 3;
@@ -177,8 +185,9 @@ class CompManager {
     uint32_t dest_scaler_blocks_used = 0;
   };
 
-  Locker locker_;
+  std::recursive_mutex comp_mgr_mutex_;
   ResourceInterface *resource_intf_ = NULL;
+  std::map<int32_t, CompManagerEventHandler*> callback_map_;
   std::set<int32_t> registered_displays_;  // List of registered displays
   std::set<int32_t> configured_displays_;  // List of sucessfully configured displays
   std::set<int32_t> powered_on_displays_;  // List of powered on displays.
@@ -189,6 +198,7 @@ class CompManager {
   BufferAllocator *buffer_allocator_ = NULL;
   ExtensionInterface *extension_intf_ = NULL;
   CapabilitiesInterface *cap_intf_ = nullptr;
+  CwbManagerInterface *cwb_mgr_intf_ = nullptr;
   uint32_t max_sde_secondary_fetch_layers_ = 2;
   uint32_t max_sde_builtin_fetch_layers_ = 2;
   DppsControlInterface *dpps_ctrl_intf_ = NULL;

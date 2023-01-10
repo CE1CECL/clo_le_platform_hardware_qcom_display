@@ -27,6 +27,11 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 /*! @file sdm_types.h
   @brief This file contains miscellaneous data types used across display interfaces.
 */
@@ -94,6 +99,7 @@ enum DebugTag {
   kTagClient,           //!< Debug log is tagged for SDM client.
   kTagQOSImpl,          //!< Debug log is tagged for Qos library Implementation.
   kTagStitchBuffer,     //!< Debug log is tagged for Stitch Buffer Implementation.
+  kTagCwb,              //!< Debug log is tagged for CWB buffer manager.
 };
 
 }  // namespace sdm

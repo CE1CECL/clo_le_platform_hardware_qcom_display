@@ -22,6 +22,11 @@
 * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DISPLAY_VIRTUAL_H__
 #define __DISPLAY_VIRTUAL_H__
 
@@ -69,6 +74,10 @@ class DisplayVirtual : public DisplayBase {
   virtual DisplayError SetColorTransform(const uint32_t length, const double *color_transform) {
     return kErrorNone;
   }
+  virtual DisplayError CaptureCwb(const LayerBuffer &output_buffer, const CwbConfig &config) {
+    return kErrorNotSupported;
+  }
+
   virtual DisplayError GetColorModeCount(uint32_t *mode_count);
   virtual DisplayError colorSamplingOn();
   virtual DisplayError colorSamplingOff();

@@ -18,6 +18,7 @@
 #include <sys/resource.h>
 #include <sys/prctl.h>
 #include <unordered_set>
+#include <condition_variable>
 #include <string>
 #include "vsync_handler.h"
 
@@ -48,6 +49,7 @@ class VsyncHandlerImpl : public VsyncHandler {
   pollfd vsync_fd_ = {};
   pthread_t vsync_thread_{};
   bool vsync_thread_running_ = false;
+  std::condition_variable client_cv;
 };
 
 #endif  // __VSYNC_HANDLER_IMPL_H__

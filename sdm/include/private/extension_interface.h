@@ -22,6 +22,11 @@
 * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __EXTENSION_INTERFACE_H__
 #define __EXTENSION_INTERFACE_H__
 
@@ -33,6 +38,7 @@
 #include "resource_interface.h"
 #include "capabilities_interface.h"
 #include "dpps_control_interface.h"
+#include "cwb_manager_interface.h"
 
 namespace sdm {
 
@@ -82,6 +88,10 @@ class ExtensionInterface {
 
   virtual DisplayError CreateCapabilitiesExtn(CapabilitiesInterface **interface) = 0;
   virtual DisplayError DestroyCapabilitiesExtn(CapabilitiesInterface *interface) = 0;
+
+  virtual DisplayError CreateCwbManagerExtn(CwbCallback *callback,
+                                            CwbManagerInterface **interface) = 0;
+  virtual DisplayError DestroyCwbManagerExtn(CwbManagerInterface *interface) = 0;
 
  protected:
   virtual ~ExtensionInterface() { }

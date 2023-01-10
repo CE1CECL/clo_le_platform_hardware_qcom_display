@@ -22,6 +22,11 @@
 * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __RESOURCE_DEFAULT_H__
 #define __RESOURCE_DEFAULT_H__
 
@@ -88,6 +93,10 @@ class ResourceDefault : public ResourceInterface {
     return kErrorNone;
   }
   virtual DisplayError SetMaxSDEClk(Handle display_ctx, uint32_t clk) { return kErrorNotSupported; }
+
+  virtual bool HandleCwbTeardown(Handle display_ctx) {
+    return false;
+  }
 
  private:
   enum PipeOwner {
