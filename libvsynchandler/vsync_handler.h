@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -13,7 +13,7 @@ static const char *enable_logs = "vsyncutils.enable.log";
 class VsyncCallbackHandler {
  public:
   /*! @brief Event handler for vsync event. */
-  virtual void OnVsync() = 0;
+  virtual void OnVsync(uint64_t timestamp_us) = 0;
 
  protected:
   virtual ~VsyncCallbackHandler() { }
