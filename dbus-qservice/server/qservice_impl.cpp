@@ -96,9 +96,9 @@ int DbusQserviceImpl::DbusReqHandler() {
 
     int error = ExecuteData(input_data);
     DBusMessage *reply;
-    char answer[40];
+    char answer[40] = {0};
 
-    snprintf(answer, sizeof(answer), (error == 0) ? "SUCCESS" : "FAILED");
+    snprintf(answer, sizeof(answer), "%s", (error == 0) ? "SUCCESS" : "FAILED");
     if ((reply = dbus_message_new_method_return(message)) == NULL) {
       DLOGE("Error in dbus_message_new_method_return\n");
       continue;
