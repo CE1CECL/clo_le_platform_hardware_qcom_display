@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -82,17 +88,34 @@ void DRMMaster::DestroyInstance() {
 }
 
 int DRMMaster::Init() {
-  uint8_t retry = 0;
+  // Retry to open msm_drm after 25ms delay untill drm master fd is get.
+  // Even after 1000ms, if not able to get the master fd, will return with error.
+  uint8_t retry_count = 0;
+  std::chrono::milliseconds retry_time_ms;
+  auto begin_time = std::chrono::system_clock::now();
   do {
     dev_fd_ = drmOpen("msm_drm", nullptr);
-    if(dev_fd_ < 0) {
-      DRM_LOGE("drmOpen failed with error %d, retry %d", dev_fd_, retry);
-      if (retry >= MAX_RETRY) {
-        return -ENODEV;
+    if (dev_fd_ < 0) {
+      DRM_LOGE("drmOpen failed with error %d, retry count %d", dev_fd_, retry_count);
+    } else {
+      // If opened fd is not master then close the fd and retry for master fd.
+      if (drmIsMaster(dev_fd_)) {
+        return 0;
       }
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      DRM_LOGE("Not able to get the master fd retry count %d", retry_count);
+      drmClose(dev_fd_);
+      dev_fd_ = -1;
     }
-  } while(dev_fd_ < 0 && retry++ < MAX_RETRY);
+
+    auto end_time = std::chrono::system_clock::now();
+    retry_time_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - begin_time);
+    if (retry_time_ms.count() >= kMaxDrmOpenTimeMs) {
+      return -ENODEV;
+    }
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    retry_count++;
+  } while (dev_fd_ < 0 && retry_time_ms.count() < kMaxDrmOpenTimeMs);
 
   return 0;
 }
