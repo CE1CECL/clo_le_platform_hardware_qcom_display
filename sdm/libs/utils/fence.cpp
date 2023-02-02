@@ -31,6 +31,7 @@
 #include <core/sdm_types.h>
 #include <debug_handler.h>
 #include <assert.h>
+#include <fcntl.h>
 #include <string>
 #include <vector>
 #include <algorithm>
@@ -162,6 +163,12 @@ void Fence::Dump(std::ostringstream *os) {
   }
   */
   *os << "\n---------------------------------------\n";
+}
+
+uint64_t Fence::GetSignalTime(const shared_ptr<Fence> &fence) {
+  ASSERT_IF_NO_BUFFER_SYNC(g_buffer_sync_handler_);
+
+  return g_buffer_sync_handler_->GetSignalTime(Get(fence));
 }
 
 Fence::ScopedRef::~ScopedRef() {

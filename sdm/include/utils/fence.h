@@ -93,6 +93,9 @@ class Fence {
   // Write all fences info to the output stream.
   static void Dump(std::ostringstream *os);
 
+  // Get fence signal timestamp
+  static uint64_t GetSignalTime(const shared_ptr<Fence> &fence);
+
  private:
   explicit Fence(int fd, const string &name);
   Fence(const Fence &fence) = delete;

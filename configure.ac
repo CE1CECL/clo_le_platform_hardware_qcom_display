@@ -32,8 +32,12 @@ AC_SUBST([LIBCUTILS_CFLAGS])
 AC_SUBST([LIBCUTILS_LIBS])
 
 PKG_CHECK_MODULES([LIBUTILS], [libutils])
-AC_SUBST([LIBUTILS_FLAGS])
+AC_SUBST([LIBUTILS_CFLAGS])
 AC_SUBST([LIBUTILS_LIBS])
+
+PKG_CHECK_MODULES([DBUS], [dbus-1])
+AC_SUBST([DBUS_CFLAGS])
+AC_SUBST([DBUS_LIBS])
 
 AC_SUBST([COMMON_CFLAGS], [-Wall -Werror -Wno-sign-conversion -Wconversion -DDEBUG_CALC_FPS])
 AC_SUBST([AM_CPPFLAGS], [--std=c++11])
@@ -77,6 +81,7 @@ AC_CONFIG_FILES([ \
         sdm/libs/utils/libsdmutils.pc \
         sdm/libs/core/Makefile \
         sdm/libs/core/libsdmcore.pc \
+        dbus-qservice/Makefile \
         libframecapture/Makefile \
         ])
 AC_SUBST([CFLAGS])

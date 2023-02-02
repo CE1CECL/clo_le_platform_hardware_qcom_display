@@ -16,6 +16,7 @@ class FrameCaptureIntf {
   static int Create(DisplayInterface *display_intf, BufferAllocator *buffer_allocator,
                     BufferSyncHandler *sync_handler, FrameCaptureIntf **intf);
   static int Destroy(FrameCaptureIntf *intf);
+  virtual void NotifyCwbDone(int32_t status, const LayerBuffer& buffer) = 0;
 };
 
 }  // namespace sdm

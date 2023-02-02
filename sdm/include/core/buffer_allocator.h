@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 /*! @file buffer_allocator.h
   @brief Interface file for platform specific buffer allocator.
 
@@ -59,6 +65,8 @@ struct BufferConfig {
   bool gfx_client = false;                    //!< Specifies whether buffer is used by gfx.
   bool trusted_ui = false;                    //!< Specifies buffer to be allocated from non-secure
                                               //!< contiguous memory.
+  bool display_only_buffer = false;           //!< Specifies that there is no allignment needed for
+                                              //!< this buffer
 };
 
 /*! @brief Holds the information about the allocated buffer.

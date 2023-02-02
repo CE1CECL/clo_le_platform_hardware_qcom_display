@@ -9,4 +9,6 @@ SUBDIRS = libdebug \
           sdm/libs/core \
           libmetadatahandler \
           libvsynchandler \
+          dbus-qservice \
           libframecapture
+
