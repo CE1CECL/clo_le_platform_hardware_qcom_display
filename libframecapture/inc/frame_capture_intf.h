@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
 */
 
@@ -10,6 +10,11 @@
 #include <core/display_interface.h>
 
 namespace sdm {
+enum SessionType {
+  kSessionSecure,
+  kSessionNonSecure,
+  kSessionNone,
+};
 
 class FrameCaptureIntf {
  public:
@@ -17,6 +22,10 @@ class FrameCaptureIntf {
                     BufferSyncHandler *sync_handler, FrameCaptureIntf **intf);
   static int Destroy(FrameCaptureIntf *intf);
   virtual void NotifyCwbDone(int32_t status, const LayerBuffer& buffer) = 0;
+  virtual void SetSessionType(SessionType session_type) = 0;
+ private:
+  virtual int Init() = 0;
+  virtual int DeInit() = 0;
 };
 
 }  // namespace sdm

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
 */
 
@@ -17,7 +17,7 @@ int FrameCaptureIntf::Create(DisplayInterface *display_intf, BufferAllocator *bu
     return -1;
   }
 
-  FrameCaptureImpl *fcm = new FrameCaptureImpl(display_intf, buffer_allocator, sync_handler);
+  FrameCaptureIntf *fcm = new FrameCaptureImpl(display_intf, buffer_allocator, sync_handler);
   if (!fcm) {
     DLOGE("Failed to create FCM");
     return -1;
@@ -37,6 +37,7 @@ int FrameCaptureIntf::Create(DisplayInterface *display_intf, BufferAllocator *bu
 
 int FrameCaptureIntf::Destroy(FrameCaptureIntf *intf) {
   if (intf) {
+    intf->DeInit();
     delete intf;
   }
 

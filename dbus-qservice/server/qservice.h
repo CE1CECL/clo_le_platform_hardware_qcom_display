@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -17,6 +17,7 @@ class DbusQservice {
  public:
   static DbusQservice &GetInstance();
   virtual int Connect(CallbackQService *obj) = 0;
+  virtual void Disconnect() = 0;
 };
 
 #endif  // __DBUS_QSERVICE_H__
