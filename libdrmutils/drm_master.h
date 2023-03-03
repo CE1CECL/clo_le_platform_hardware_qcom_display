@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_MASTER_H__
 #define __DRM_MASTER_H__
 
@@ -35,8 +41,6 @@
 #include "drm_logger.h"
 
 namespace drm_utils {
-
-#define MAX_RETRY 10
 
 struct DRMBuffer {
   int fd = -1;
@@ -92,6 +96,7 @@ class DRMMaster {
   int dev_fd_ = -1;              // Master fd for DRM
   static DRMMaster *s_instance;  // Singleton instance
   static std::mutex s_lock;
+  static const uint32_t kMaxDrmOpenTimeMs = 1000;
 };
 
 }  // namespace drm_utils

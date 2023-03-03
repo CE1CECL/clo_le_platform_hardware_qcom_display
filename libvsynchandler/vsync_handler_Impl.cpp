@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -153,17 +153,12 @@ int VsyncHandlerImpl::UnRegisterCallback(VsyncCallbackHandler *context) {
 void VsyncHandlerImpl::VsyncHandlerCallback(int fd, unsigned int sequence, unsigned int tv_sec,
                                         unsigned int tv_usec, void *data) {
   LOG_ENTRY();
-  /* // Below code contains time difference between two vsyncs debugging.
-  int64_t timestamp = (int64_t)(tv_sec)*1000000000 + (int64_t)(tv_usec)*1000;
-  struct timespec res;
-  clock_gettime(CLOCK_MONOTONIC, &res);
-  uint64_t nowMs = ((uint64_t)1000000000*res.tv_sec + (uint64_t)(res.tv_nsec));
-  printf ("time differnce %lld \n" , (nowMs - timestamp)/1000000); */
+  uint64_t timestamp_us = (uint64_t)(tv_sec) * 1000000 + (uint64_t)(tv_usec);
 
   {
     std::scoped_lock lock(VsyncHandlerImpl::mtx_);
     for (auto it : VsyncHandlerImpl::Get()->client_ctx_) {
-      it->OnVsync();
+      it->OnVsync(timestamp_us);
     }
   }
 
@@ -188,8 +183,11 @@ int VsyncHandlerImpl::HandleVsync() {
 void* VsyncHandlerImpl::VsyncThreadHandler() {
   LOG_ENTRY();
   prctl(PR_SET_NAME, "vsync_thread", 0, 0, 0);
-  setpriority(PRIO_PROCESS, 0, -9 /*Thread Priority Urgent*/);
-  // Real Time task with lowest priority.
+  struct sched_param param = {0};
+  param.sched_priority = 2;
+  if (sched_setscheduler(0, SCHED_FIFO | SCHED_RESET_ON_FORK, &param) != 0) {
+    printf("Couldn't set SCHED_FIFO: %d", errno);
+  }
 
   while (vsync_thread_running_) {
     {
