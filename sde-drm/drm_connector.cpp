@@ -130,6 +130,9 @@ static uint8_t DRM_MODE_COLORIMETRY_BT2020_YCC         = 10;
 static uint8_t DRM_MODE_COLORIMETRY_DCI_P3_RGB_D65     = 11;
 static uint8_t DRM_MODE_COLORIMETRY_DCI_P3_RGB_THEATER = 12;
 
+static uint8_t FSC_MODE_DISABLED = 0;
+static uint8_t FSC_MODE_ENABLED = 1;
+
 static void PopulatePowerModes(drmModePropertyRes *prop) {
   for (auto i = 0; i < prop->count_enums; i++) {
     string enum_name(prop->enums[i].name);
@@ -152,6 +155,17 @@ static void PopulateSecureModes(drmModePropertyRes *prop) {
       NON_SECURE = prop->enums[i].value;
     } else if (enum_name == "sec") {
       SECURE = prop->enums[i].value;
+    }
+  }
+}
+
+static void PopulateFSCModes(drmModePropertyRes *prop) {
+  for (auto i = 0; i < prop->count_enums; i++) {
+    string enum_name(prop->enums[i].name);
+    if (enum_name == "fsc_disabled") {
+      FSC_MODE_DISABLED = prop->enums[i].value;
+    } else if (enum_name == "fsc_enabled") {
+      FSC_MODE_ENABLED = prop->enums[i].value;
     }
   }
 }
@@ -611,6 +625,8 @@ void DRMConnector::ParseProperties() {
       PopulateFrameTriggerModes(info);
     } else if (prop_enum == DRMProperty::COLORSPACE) {
       PopulateSupportedColorspaces(info);
+    } else if (prop_enum == DRMProperty::WB_FSC_MODE) {
+      PopulateFSCModes(info);
     }
 
     prop_mgr_.SetPropertyId(prop_enum, info->prop_id);
@@ -1292,6 +1308,17 @@ void DRMConnector::Perform(DRMOps code, drmModeAtomicReq *req, va_list args) {
       } else {
         DRM_LOGD("Connector %d: Setting compression mode %d", obj_id, drm_compression_mode);
       }
+    } break;
+
+    case DRMOps::CONNECTOR_SET_WB_FSC_MODE: {
+      if (!prop_mgr_.IsPropertyAvailable(DRMProperty::WB_FSC_MODE)) {
+        return;
+      }
+      int drm_fsc_mode = va_arg(args, int);
+      uint32_t fsc_mode = static_cast<uint32_t>(drm_fsc_mode);
+      drmModeAtomicAddProperty(req, obj_id, prop_mgr_.GetPropertyId(DRMProperty::WB_FSC_MODE),
+                               fsc_mode);
+      DRM_LOGD("Connector %d: Setting FSC mode %d", obj_id, fsc_mode);
     } break;
 
     default:

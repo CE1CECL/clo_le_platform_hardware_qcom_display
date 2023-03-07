@@ -537,6 +537,12 @@ enum struct DRMOps {
    */
   CONNECTOR_SET_DSC_MODE,
   /*
+   * Op: Sets FSC/non-FS operating mode
+   * Arg: uint32_t - Connector ID
+   *      uint64_t - FSC/non-FSC Bitmask
+   */
+  CONNECTOR_SET_WB_FSC_MODE,
+  /*
    * Op: Reset panel features.
    * Arg: drmModeAtomicReq - Atomic request
    */
@@ -1131,6 +1137,11 @@ enum struct DRMColorComponent {
   RED,
   GREEN,
   BLUE,
+};
+
+enum struct DRMFSCMode {
+  DISABLED = 0,
+  ENABLED,
 };
 
 /* DRM Atomic Request Property Set.

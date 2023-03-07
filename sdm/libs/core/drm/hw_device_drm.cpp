@@ -153,6 +153,7 @@ using sde_drm::DRMCWbCaptureMode;
 using sde_drm::DRMCacheState;
 using sde_drm::DRMBufferMode;
 using sde_drm::DRMColorComponent;
+using sde_drm::DRMFSCMode;
 
 namespace sdm {
 
@@ -2989,6 +2990,14 @@ void HWDeviceDRM::ConfigureConcurrentWriteback(const HWLayersInfo &hw_layer_info
   }
 
   drm_atomic_intf_->Perform(DRMOps::CRTC_SET_CAPTURE_MODE, token_.crtc_id, capture_mode);
+
+  // Set FSC or RGB Mode
+  DRMFSCMode fsc_mode = DRMFSCMode::DISABLED;
+  if (hw_panel_info_.fsc_panel) {
+    fsc_mode = DRMFSCMode::ENABLED;
+  }
+
+  drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_WB_FSC_MODE, vitual_conn_id, fsc_mode);
 
   // Set Connector Output FB
   uint32_t fb_id = registry_.GetOutputFbId(output_buffer->handle_id);

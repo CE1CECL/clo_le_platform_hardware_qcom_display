@@ -220,6 +220,7 @@ DRMProperty DRMPropertyManager::GetPropertyEnum(const std::string &name) const {
   if (name == "buffer_mode") { return DRMProperty::BUFFER_MODE; }
   if (name == "bg_alpha") { return DRMProperty::BG_ALPHA; }
   if (name == "color_comp") { return DRMProperty::COLOR_COMPONENT; }
+  if (name == "wb_fsc_mode") { return DRMProperty::WB_FSC_MODE; }
 
   return DRMProperty::INVALID;
 }

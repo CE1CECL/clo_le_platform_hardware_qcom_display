@@ -225,6 +225,7 @@ enum struct DRMProperty {
   BUFFER_MODE,
   BG_ALPHA,
   COLOR_COMPONENT,
+  WB_FSC_MODE,
 
   // Insert above
   MAX
