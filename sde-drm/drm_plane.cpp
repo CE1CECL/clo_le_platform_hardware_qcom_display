@@ -1244,7 +1244,7 @@ void DRMPlane::Perform(DRMOps code, drmModeAtomicReq *req, va_list args) {
     case DRMOps::PLANE_SET_BG_ALPHA: {
       uint32_t bg_alpha = va_arg(args, uint32_t);
       prop_id = prop_mgr_.GetPropertyId(DRMProperty::BG_ALPHA);
-      AddProperty(req, obj_id, prop_id, bg_alpha, true /* cache */, tmp_prop_val_map_);
+      AddProperty(req, obj_id, prop_id, bg_alpha, false /* cache */, tmp_prop_val_map_);
       DRM_LOGV("Plane %d: Setting bg_alpha %d", obj_id, bg_alpha);
     } break;
 

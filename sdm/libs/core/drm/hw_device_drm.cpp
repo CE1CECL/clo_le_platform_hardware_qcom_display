@@ -1546,11 +1546,11 @@ void HWDeviceDRM::SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_lay
                                         SDE_SYSCACHE_LLCC_DISP_RIGHT);
             }
           }
+        }
 
-          // set background alpha only for FSC to RGB panel.
-          if (!hw_panel_info_.fsc_panel && hw_layers_info->flags.system_cache) {
-            drm_atomic_intf_->Perform(DRMOps::PLANE_SET_BG_ALPHA, pipe_id, layer.plane_bg_alpha);
-          }
+        // set background alpha only for FSC to RGB panel.
+        if (!hw_panel_info_.fsc_panel && hw_layers_info->flags.system_cache) {
+          drm_atomic_intf_->Perform(DRMOps::PLANE_SET_BG_ALPHA, pipe_id, layer.plane_bg_alpha);
         }
 
         drm_atomic_intf_->Perform(DRMOps::PLANE_SET_FB_ID, pipe_id, fb_id);

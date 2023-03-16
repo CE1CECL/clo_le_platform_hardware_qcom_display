@@ -1338,7 +1338,7 @@ DisplayError DisplayBase::PostCommit(HWLayersInfo *hw_layers_info) {
   CacheFrameBuffer();
 
   // TODO(avdheshs): Need to clean up and add generic logic
-  if (!display_attributes_.fsc_panel) {
+  if (!display_attributes_.num_fsc_fields) {
     for (auto &hw_layer : disp_layer_stack_.info.hw_layers) {
       CloseFd(&hw_layer.input_buffer.planes[0].fd);
     }
