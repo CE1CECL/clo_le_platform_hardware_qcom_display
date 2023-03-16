@@ -16,12 +16,33 @@ enum SessionType {
   kSessionNone,
 };
 
+enum CWBEyeIndex {
+  kLeftEye = 0,    // Dump for left eye
+  kRightEye,       // Dump for right eye
+};
+
+enum CWBField {
+  kAllFSCField = 0,   // Dump all the FSC field
+  kRedFscField,       // Only dump red FSC field
+  kGreenFscField,     // Only dump green FSC field
+  kBlueFscField,      // Only dump blue FSC field
+};
+
+struct CWBPacketData {
+  bool stop_cwb = false;
+  CWBEyeIndex eye_index = kLeftEye;
+  CWBField field_index = kAllFSCField;
+  int32_t frame_dump_count = 0;
+  CwbConfig cwb_config = {};
+};
+
 class FrameCaptureIntf {
  public:
   static int Create(DisplayInterface *display_intf, BufferAllocator *buffer_allocator,
                     BufferSyncHandler *sync_handler, FrameCaptureIntf **intf);
   static int Destroy(FrameCaptureIntf *intf);
   virtual void NotifyCwbDone(int32_t status, const LayerBuffer& buffer) = 0;
+  virtual int ConfigureFCM(CWBPacketData &data) = 0;
   virtual void SetSessionType(SessionType session_type) = 0;
  private:
   virtual int Init() = 0;

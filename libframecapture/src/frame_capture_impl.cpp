@@ -26,13 +26,6 @@ FrameCaptureImpl::FrameCaptureImpl(DisplayInterface *display_intf,
   :display_intf_(display_intf), buffer_allocator_(buffer_allocator), sync_handler_(sync_handler) {}
 
 int FrameCaptureImpl::Init() {
-  // Connect to Dbus server
-  int err = DbusQservice::GetInstance().Connect(this);
-  if (err) {
-    DLOGE("Failed to connect to DBUS service");
-    return -1;
-  }
-
   uint32_t active_index = 0;
   DisplayError error = display_intf_->GetActiveConfig(&active_index);
   if (error != kErrorNone) {
@@ -50,23 +43,18 @@ int FrameCaptureImpl::Init() {
 }
 
 int FrameCaptureImpl::DeInit() {
-  DbusQservice::GetInstance().Disconnect();
   TeardownConcurrentWriteback();
   return 0;
 }
 
-int FrameCaptureImpl::ParseCWBArg(const std::vector<char *> &input_data, CWBPacketData *pkt) {
-  CwbConfig &cwb_config = pkt->cwb_config = {};
-  int32_t &eye_index = pkt->eye_index = 0;
-  int32_t &field_index = pkt->field_index = 0;
-  int32_t &frame_dump_count = pkt->frame_dump_count = 0;
-  bool &stop_cwb = pkt->stop_cwb = false;
+int FrameCaptureImpl::ConfigureFCM(CWBPacketData &data) {
+  if (session_type_ != kSessionNonSecure) {
+    DLOGE("Can not capture Frames!!");
+    return -1;
+  }
 
-  const int32_t min_arg = 2;
-  const int32_t max_arg = 7;
-  if (input_data.size() == 0) {
-    // Stop signal for CWB dump
-    stop_cwb = true;
+  if (data.stop_cwb) {
+    trigger_cwb_ = false;
     return 0;
   }
 
@@ -78,90 +66,25 @@ int FrameCaptureImpl::ParseCWBArg(const std::vector<char *> &input_data, CWBPack
     }
   }
 
-  // check for minimum valid arguments
-  if (input_data.size() < min_arg || input_data.size() > max_arg) {
-    DLOGE("Invalid no of arguments");
-    return -1;
-  }
-
-  int i = 0;
-  eye_index = atoi(input_data[i++]);
-  if (eye_index < kEyeLeft && eye_index > kEyeRight) {
-    DLOGE("Invalid Eye Index %d", eye_index);
-    return -1;
-  }
-
-  field_index = atoi(input_data[i++]);
-  if (field_index < kAllFSCField && eye_index > kBlueFscField) {
-    DLOGE("Invalid Field Index %d", field_index);
-    return -1;
-  }
-
-  // optional param begin
-  if (input_data.size() == max_arg - 4) {
-    // client specified only num frames
-    frame_dump_count = atoi(input_data[i++]);
-    if (frame_dump_count <= 0) {
-      DLOGE("Invalid frame dump count");
-      return -1;
-    }
-  }
-
-  cwb_config.tap_point = kDsppTapPoint;
-  sdm::LayerRect cwb_roi = {};
-  if (input_data.size() == max_arg) {
-    // client specified both num frames and CWB ROI
-    frame_dump_count = atoi(input_data[i++]);
-    if (frame_dump_count <= 0) {
-      DLOGE("Invalid frame dump count");
-      return -1;
-    }
-    cwb_roi.left = atoi(input_data[i++]);
-    cwb_roi.top = atoi(input_data[i++]);
-    cwb_roi.right = atoi(input_data[i++]);
-    cwb_roi.bottom = atoi(input_data[i++]);
-  }
-
-  if (input_data.size() == max_arg - 1) {
-    // client specified only CWB ROI
-    cwb_roi.left = atoi(input_data[i++]);
-    cwb_roi.top = atoi(input_data[i++]);
-    cwb_roi.right = atoi(input_data[i++]);
-    cwb_roi.bottom = atoi(input_data[i++]);
-  }
-
-  cwb_config.cwb_roi = cwb_roi;
-
+  LayerRect cwb_roi = data.cwb_config.cwb_roi;
   {
     std::lock_guard<std::mutex> lock(metadata_lock_);
     metadata_ << "# GLOBAL_METADATA:" << std::endl;
-    metadata_ << "EYE_INDEX = " << eye_index << std::endl;
-    metadata_ << "FIELD_INDEX = " << field_index << std::endl;
+    metadata_ << "EYE_INDEX = " << data.eye_index << std::endl;
+    metadata_ << "FIELD_INDEX = " << data.field_index << std::endl;
     metadata_ << "FCM_ROI = " << cwb_roi.left <<", " << cwb_roi.top << ", " <<
                   cwb_roi.right << ", " << cwb_roi.bottom << std::endl;
     // NUM_FRAMES = 0 will indicate that Cwb dump will be taken until separate
     // stop will be triggered
-    metadata_ << "NUM_FRAMES = " << frame_dump_count << std::endl;
+    metadata_ << "NUM_FRAMES = " << data.frame_dump_count << std::endl;
   }
 
-  return 0;
-}
-
-int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
-  if (session_type_ != kSessionNonSecure) {
-    DLOGE("Can not capture Frames!!");
+  int err = UpdateCWBRoiForFSC(cwb_roi, data.eye_index, data.field_index,
+                               &data.cwb_config.cwb_roi);
+  if (err) {
+    DLOGE("Invalid CWB ROI on Fsc panel");
+    TeardownConcurrentWriteback();
     return -1;
-  }
-
-  CWBPacketData pkt;
-  if (ParseCWBArg(input_data, &pkt)) {
-    DLOGE("Invalid arguments!! Failed to Parse");
-    return -1;
-  }
-
-  if (pkt.stop_cwb) {
-    trigger_cwb_ = false;
-    return 0;
   }
 
   {
@@ -177,34 +100,26 @@ int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
     return -1;
   }
 
-  int err = UpdateCWBRoiForFSC(pkt.cwb_config.cwb_roi, pkt.eye_index, pkt.field_index,
-                               &pkt.cwb_config.cwb_roi);
-  if (err) {
-    DLOGE("Invalid CWB ROI on Fsc panel");
-    TeardownConcurrentWriteback();
-    return -1;
-  }
-
   sdm::LayerRect disp_rect = {0, 0, static_cast<float>(display_config_.x_pixels),
                               static_cast<float>(display_config_.y_pixels)};
-  sdm::LayerRect cwb_rect = pkt.cwb_config.cwb_roi;
+  sdm::LayerRect cwb_rect = data.cwb_config.cwb_roi;
   if (!Contains(disp_rect, cwb_rect)) {
     DLOGE("cwb roi is not within display roi");
     TeardownConcurrentWriteback();
     return -1;
   }
 
-  sdm::LayerRect actual_roi = pkt.cwb_config.cwb_roi;
+  sdm::LayerRect actual_roi = data.cwb_config.cwb_roi;
   DLOGI("Display cwb_roi: [l t r b] : [%f %f %f %f]", actual_roi.left, actual_roi.top,
          actual_roi.right, actual_roi.bottom);
 
-  if (AllocateOutputBuffers(pkt.cwb_config)) {
+  if (AllocateOutputBuffers(data.cwb_config)) {
     DLOGE("Failed to allocate CWB buffers");
     TeardownConcurrentWriteback();
     return -1;
   }
 
-  cwb_config_ = pkt.cwb_config;
+  cwb_config_ = data.cwb_config;
 
   if (SetupCWBFile(available_out_buffer_.front())) {
     DLOGE("Failed to setup CWB file");
@@ -212,14 +127,13 @@ int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
     return -1;
   }
 
-
   if (enable_compression_ && InitCompressionCtx()) {
     DLOGE("Failed to initialize comp. ctx");
     TeardownConcurrentWriteback();
     return -1;
   }
 
-  dump_frame_count_ = pkt.frame_dump_count;
+  dump_frame_count_ = data.frame_dump_count;
   dump_frame_index_ = 0;
   trigger_cwb_ = true;
 
@@ -652,7 +566,7 @@ int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_ind
     out_roi->bottom = cwb_roi.bottom * display_config_.num_fsc_fields;
   }
 
-  if (eye_index == kEyeRight) {
+  if (eye_index == kRightEye) {
     out_roi->left += lm_width;
     out_roi->right += lm_width;
   }
@@ -769,20 +683,6 @@ int FrameCaptureImpl::AllocateOutputBuffers(CwbConfig &cwb_config) {
 void FrameCaptureImpl::SetSessionType(SessionType session_type) {
   std::lock_guard<std::mutex> lock(cwb_state_lock_);
   session_type_ = session_type;
-}
-
-int FrameCaptureImpl::ProcessData(int opcode, std::vector<char *> data) {
-  int ret = 0;
-  switch (opcode) {
-    case SET_FRAME_DUMP_CONFIG:
-      ret = SetUpCWBConfig(data);
-      break;
-    default:
-      ret = -1;
-      DLOGE("opcode %d not supported", opcode);
-      break;
-  }
-  return ret;
 }
 
 uint64_t FrameCaptureImpl::GetQtimerTicks() {

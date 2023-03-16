@@ -79,6 +79,12 @@ int DisplayComposerImpl::DisplayInit() {
     DLOGE("Failed to set draw method");
   }
 
+  dbus_handler_ = new DisplayDbusHandler(display_intf_, this, this);
+  if (!dbus_handler_) {
+    DisplayDeInit();
+    return -1;
+  }
+
   GetDisplayInfo(&display_info_);
   capabilies_loaded_ = true;
 
@@ -131,9 +137,7 @@ void DisplayComposerImpl::HandleRefresh() {
 }
 
 void DisplayComposerImpl::NotifyCwbDone(int32_t status, const LayerBuffer& buffer) {
-  if (frame_capture_) {
-    frame_capture_->NotifyCwbDone(status, buffer);
-  }
+  dbus_handler_->NotifyCwbDone(status, buffer);
 }
 
 int DisplayComposerImpl::SetPowerMode(const PowerMode &mode) {
@@ -165,11 +169,9 @@ int DisplayComposerImpl::Stop() {
     pending_refresh_ = 0;
   }
 
-  frame_capture_->SetSessionType(kSessionNone);
-  // For Multi session should destroy the session to destroy allocated buffer
-  // Destroy will ensure the fcm dump of current session
-  FrameCaptureIntf::Destroy(frame_capture_);
-  frame_capture_ = nullptr;
+  if (dbus_handler_->DeInit() != 0) {
+    return -1;
+  }
 
   DisplayError error = kErrorNone;
   error = display_intf_->Flush(&layer_stack_);
@@ -290,9 +292,7 @@ int DisplayComposerImpl::ShowContent(const std::vector<ComposerBuffer> &buffers)
     return -1;
   }
 
-  // Update session type for FCM
-  SessionType type = layer_stack_.flags.secure_present ? kSessionSecure : kSessionNonSecure;
-  frame_capture_->SetSessionType(type);
+  dbus_handler_->SetFCMSessionType(layer_stack_.flags.secure_present);
 
   prev_layer_stack_ = layer_stack_;
   valid_layer_stack_ = true;
@@ -506,6 +506,10 @@ int DisplayComposerImpl::DisplayDeInit() {
     return -1;
   }
   core_intf_ = nullptr;
+
+  delete dbus_handler_;
+  dbus_handler_ = nullptr;
+
   DLOGD("Display destroy successful");
   LOG_EXIT();
   return 0;
@@ -516,9 +520,7 @@ int DisplayComposerImpl::Start() {
   std::lock_guard<std::mutex> lock(disp_hal_mtx_);
 
   CHECK_DISP_INTF_INST();
-  int err = FrameCaptureIntf::Create(display_intf_, this, this, &frame_capture_);
-  if (err) {
-    DLOGE("Frame capture module creation failed");
+  if (dbus_handler_->Init() != 0) {
     return -1;
   }
 

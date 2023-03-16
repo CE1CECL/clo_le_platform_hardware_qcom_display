@@ -20,6 +20,7 @@
 
 #include "composer_buffer_allocator.h"
 #include "composer_buffer_sync_handler.h"
+#include "composer_dbus_handler.h"
 
 #include "composer_display_intf.h"
 namespace sdm {
@@ -69,7 +70,7 @@ class DisplayComposerImpl : public DisplayComposer, public DisplayHalBufferAlloc
   static DisplayComposerImpl *display_hal_;
   CoreInterface *core_intf_ = nullptr;
   DisplayInterface *display_intf_ = nullptr;
-  FrameCaptureIntf *frame_capture_ = nullptr;
+  DisplayDbusHandler *dbus_handler_ = nullptr;
   LayerStack layer_stack_;
   DisplayInfo display_info_;
   LayerStack prev_layer_stack_;

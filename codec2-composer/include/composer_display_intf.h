@@ -59,7 +59,6 @@ struct DisplayInfo {
   bool fsc_panel = false;
   uint32_t width = 0;
   uint32_t height = 0;
-  uint32_t format = 0;
   uint32_t num_fsc_fields = 0;
   uint32_t fps = 0;
   uint32_t illumination_min = 0;

@@ -7,7 +7,6 @@
 #define __FRAME_CAPTURE_IMPL_H__
 
 #include <debug_handler.h>
-#include <qservice.h>
 #include <core/layer_stack.h>
 #include <core/display_interface.h>
 #include <utils/SystemClock.h>
@@ -33,19 +32,6 @@
 #endif
 
 namespace sdm {
-
-enum CWBEyeIndex {
-  kEyeLeft = 0,    // Dump for left eye
-  kEyeRight,       // Dump for right eye
-};
-
-enum CWBField {
-  kAllFSCField = 0,   // Dump all the FSC field
-  kRedFscField,       // Only dump red FSC field
-  kGreenFscField,     // Only dump green FSC field
-  kBlueFscField,      // Only dump blue FSC field
-};
-
 // CWB client currently using the block
 enum CWBClient {
   kCWBClientNone,       // No client connected
@@ -67,38 +53,23 @@ struct CwbState {
                                                             // to reject requests until it signals.
 };
 
-struct CWBPacketData {
-  CwbConfig cwb_config;
-  int32_t eye_index;
-  int32_t field_index;
-  int32_t frame_dump_count;
-  bool stop_cwb;
-};
-
 struct Metadata {
   uint64_t qtimer_ticks = 0;
   uint64_t fence_time = 0;
 };
 
-class FrameCaptureImpl : public FrameCaptureIntf, public CallbackQService,
-                         public CompressorCallback {
+class FrameCaptureImpl : public FrameCaptureIntf, public CompressorCallback {
  public:
   FrameCaptureImpl(DisplayInterface *display_intf, BufferAllocator *buffer_allocator,
                    BufferSyncHandler *sync_handler);
   int Init();
   int DeInit();
-  int ProcessData(int opcode, std::vector<char *> data);
   void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
+  int ConfigureFCM(CWBPacketData &data);
   void SetSessionType(SessionType session_type);
-  enum {
-    SET_FRAME_DUMP_CONFIG = 1,
-    ENUM_MAX,
-  };
   void FillMetadata(struct CompStats &stats);
 
  private:
-  int SetUpCWBConfig(std::vector<char *> input_data);
-  int ParseCWBArg(const std::vector<char *> &input_data, CWBPacketData *pkt);
   int UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_index, int32_t field_index,
                          sdm::LayerRect *out_roi);
   int AllocateOutputBuffers(CwbConfig &cwb_config);
