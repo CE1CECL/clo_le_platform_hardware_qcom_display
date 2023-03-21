@@ -25,6 +25,10 @@
 * WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
 * OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
 */
 
 #ifndef __HW_SCALE_DRM_H__
@@ -36,7 +40,7 @@
 // The 3 headers above are a workaround to prevent kernel drm.h from being used that has the
 // "virtual" keyword used for a variable. In future replace libdrm version drm.h with kernel
 // version drm/drm.h
-#include <drm/sde_drm.h>
+#include <display/drm/sde_drm.h>
 #include <private/hw_info_types.h>
 
 namespace sdm {
