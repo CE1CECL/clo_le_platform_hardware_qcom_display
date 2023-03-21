@@ -791,6 +791,17 @@ struct LayerExt {
 typedef std::tuple<std::string, int32_t, int8_t> FetchResource;
 typedef std::vector<FetchResource> FetchResourceList;
 
+struct QosPipeFSCInfo {
+  uint8_t pipe_id;                      // pipe id
+  float prefill_time;                   // prefill time of a pipe.
+  uint8_t llcc_cache_type;              // cache type of a pipe.
+};
+
+struct QosPipeListFSCInfo {
+  QosPipeFSCInfo *pipes;                  // Pointer to pipe list of FSC info
+  uint32_t count;                         // Number of pipes in the pipe list
+};
+
 struct HWQosData {
   bool valid = false;
   uint64_t core_ab_bps = 0;
@@ -802,7 +813,7 @@ struct HWQosData {
   uint64_t rot_prefill_bw_bps = 0;
   uint32_t clock_hz = 0;
   uint32_t rot_clock_hz = 0;
-  std::vector<float> fsc_prefill = {};
+  QosPipeListFSCInfo pipe_list_fsc_info;
 };
 
 enum UpdateType {

@@ -1525,32 +1525,34 @@ void HWDeviceDRM::SetupAtomic(Fence::ScopedRef &scoped_ref, HWLayersInfo *hw_lay
           }
 
           SetSsppTonemapFeatures(pipe_info);
-          // Set traffic shapper for ONLY FSC panel.
-          if (hw_panel_info_.fsc_panel) {
-            drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_SIZE, pipe_id, 0);
-            int field = i % hw_panel_info_.num_fsc_fields;
-            DLOGI_IF(kTagDriverConfig, "layer:%d field:%d and prefill %f", i, field,
-                     qos_data.fsc_prefill.at(field));
-            drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_TIME, pipe_id,
-                                      qos_data.fsc_prefill.at(field));
-            drm_atomic_intf_->Perform(DRMOps::PLANES_BUFFER_MODE, pipe_id, DRMBufferMode::SINGLE);
-          }
 
-          // Set the cache type for FSC and RGB panel.
-          if (hw_layers_info->flags.system_cache) {
-            if (i < hw_panel_info_.num_fsc_fields) {
-              drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
-                                        SDE_SYSCACHE_LLCC_DISP_LEFT);
-            } else {
-              drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
-                                        SDE_SYSCACHE_LLCC_DISP_RIGHT);
+          for (uint32_t i = 0; i < qos_data.pipe_list_fsc_info.count; i++) {
+            QosPipeFSCInfo *pipe_qos_info = &qos_data.pipe_list_fsc_info.pipes[i];
+            if (pipe_id == pipe_qos_info->pipe_id) {
+              // Set the cache type for FSC and RGB panel.
+              if (hw_layers_info->flags.system_cache) {
+                drm_atomic_intf_->Perform(DRMOps::PLANES_SET_SYS_CACHE_TYPE, pipe_id,
+                                          pipe_qos_info->llcc_cache_type);
+              }
+
+              // Set traffic shapper for ONLY FSC panel.
+              if (hw_panel_info_.fsc_panel) {
+                drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_SIZE, pipe_id, 0);
+                drm_atomic_intf_->Perform(DRMOps::PLANES_SET_PREFILL_TIME, pipe_id,
+                                          pipe_qos_info->prefill_time);
+                drm_atomic_intf_->Perform(DRMOps::PLANES_BUFFER_MODE, pipe_id,
+                                          DRMBufferMode::SINGLE);
+              }
+              DLOGI_IF(kTagDriverConfig, "pipe_id:%d, prefill_time:%f, llcc_cache_type:%d",
+                       pipe_qos_info->pipe_id, pipe_qos_info->prefill_time,
+                       pipe_qos_info->llcc_cache_type);
             }
           }
         }
 
         // set background alpha only for FSC to RGB panel.
         if (!hw_panel_info_.fsc_panel && hw_layers_info->flags.system_cache) {
-          drm_atomic_intf_->Perform(DRMOps::PLANE_SET_BG_ALPHA, pipe_id, layer.plane_bg_alpha);
+          drm_atomic_intf_->Perform(DRMOps::PLANE_SET_BG_ALPHA, pipe_id, 255);
         }
 
         drm_atomic_intf_->Perform(DRMOps::PLANE_SET_FB_ID, pipe_id, fb_id);
