@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -14,6 +14,7 @@
 class DbusQserviceImpl :public DbusQservice {
  public:
   int Connect(CallbackQService *obj);
+  void Disconnect();
   static DbusQserviceImpl & Get() {return impl;}
 
  private:
@@ -27,6 +28,7 @@ class DbusQserviceImpl :public DbusQservice {
   pthread_t handle_dbus_req_{};
   DBusConnection *connection_;
   static DbusQserviceImpl impl;
+  bool server_running_ = false;
 
   const char *const INTERFACE_NAME = "display.dbus.interface";
   const char *const SERVER_BUS_NAME = "display.dbus.server";

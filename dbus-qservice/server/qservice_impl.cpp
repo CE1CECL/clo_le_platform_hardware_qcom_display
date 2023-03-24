@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
@@ -40,6 +40,10 @@ int DbusQserviceImpl::Connect(CallbackQService *obj) {
   }
 
   return 0;
+}
+
+void DbusQserviceImpl::Disconnect() {
+  mclient = nullptr;
 }
 
 int DbusQserviceImpl::ExecuteData(char *input_data) {
@@ -134,6 +138,9 @@ void * DbusQserviceImpl::HandleDbusThread(void *arg) {
 }
 
 int DbusQserviceImpl::StartDbusServer() {
+  if (server_running_) {
+    return 0;
+  }
   dbus_error_init(&dbus_error);
   connection_ = dbus_bus_get(DBUS_BUS_SESSION, &dbus_error);
 
@@ -164,6 +171,7 @@ int DbusQserviceImpl::StartDbusServer() {
     printf("Error starting thread: %s \n", strerror(errno));
     return -1;
   }
+  server_running_ = true;
 
   return 0;
 }

@@ -86,8 +86,10 @@ class FrameCaptureImpl : public FrameCaptureIntf, public CallbackQService,
   FrameCaptureImpl(DisplayInterface *display_intf, BufferAllocator *buffer_allocator,
                    BufferSyncHandler *sync_handler);
   int Init();
+  int DeInit();
   int ProcessData(int opcode, std::vector<char *> data);
   void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
+  void SetSessionType(SessionType session_type);
   enum {
     SET_FRAME_DUMP_CONFIG = 1,
     ENUM_MAX,
@@ -149,6 +151,7 @@ class FrameCaptureImpl : public FrameCaptureIntf, public CallbackQService,
   uint32_t requested_frames_ = 0;
   std::vector<QueueItem> buffer_pool_;
   float fwrite_time_ = 0;
+  SessionType session_type_ = kSessionNone;
 };
 
 }  // namespace sdm

@@ -49,6 +49,12 @@ int FrameCaptureImpl::Init() {
   return 0;
 }
 
+int FrameCaptureImpl::DeInit() {
+  DbusQservice::GetInstance().Disconnect();
+  TeardownConcurrentWriteback();
+  return 0;
+}
+
 int FrameCaptureImpl::ParseCWBArg(const std::vector<char *> &input_data, CWBPacketData *pkt) {
   CwbConfig &cwb_config = pkt->cwb_config = {};
   int32_t &eye_index = pkt->eye_index = 0;
@@ -142,6 +148,11 @@ int FrameCaptureImpl::ParseCWBArg(const std::vector<char *> &input_data, CWBPack
 }
 
 int FrameCaptureImpl::SetUpCWBConfig(std::vector<char *> input_data) {
+  if (session_type_ != kSessionNonSecure) {
+    DLOGE("Can not capture Frames!!");
+    return -1;
+  }
+
   CWBPacketData pkt;
   if (ParseCWBArg(input_data, &pkt)) {
     DLOGE("Invalid arguments!! Failed to Parse");
@@ -416,6 +427,13 @@ int FrameCaptureImpl::SetReadbackBuffer(const BufferInfo &info, shared_ptr<Fence
 
 void FrameCaptureImpl::NotifyCwbDone(int32_t status, const LayerBuffer& buffer) {
   {
+    std::lock_guard<std::mutex> lock(cwb_state_lock_);
+    if (cwb_state_.cwb_client == kCWBClientNone) {
+      // teardown is done. Do not take any action on notifycwbdone
+      return;
+    }
+  }
+  {
     std::unique_lock<std::mutex> lock(buffer_manage_lock_);
     notify_count_++;
     DLOGV("Notify count: %d buf_fd: %d", notify_count_, buffer.planes[0].fd);
@@ -469,8 +487,7 @@ void FrameCaptureImpl::SubmitCWBConfig() {
       int ret = SetReadbackBuffer(info, nullptr);
       if (ret) {
         DLOGE("Failed to set readback buffer");
-        std::lock_guard<std::mutex> lock(cwb_state_lock_);
-        cwb_state_.cwb_status = CWBStatus::kCWBTeardown;
+        TeardownConcurrentWriteback();
         exit = true;
         return;
       }
@@ -483,8 +500,7 @@ void FrameCaptureImpl::SubmitCWBConfig() {
     DisplayError error = display_intf_->CaptureCwb(output_buffer_, cwb_config_);
     if (error != kErrorNone) {
       DLOGE("Capture CWB failed. error: %d", error);
-      std::lock_guard<std::mutex> lock(cwb_state_lock_);
-      cwb_state_.cwb_status = CWBStatus::kCWBTeardown;
+      TeardownConcurrentWriteback();
       exit = true;
       return;
     }
@@ -519,11 +535,7 @@ void FrameCaptureImpl::SubmitCWBConfig() {
 }
 
 int FrameCaptureImpl::TeardownConcurrentWriteback() {
-  std::lock_guard<std::mutex> lock(cwb_state_lock_);
   DLOGV("CWB Teardown started");
-  if (cwb_state_.cwb_client == kCWBClientNone) {
-    return 0;
-  }
 
   dump_frame_count_ = 0;
   dumped_frames_ = 0;
@@ -550,13 +562,17 @@ int FrameCaptureImpl::TeardownConcurrentWriteback() {
     metadata_map_.clear();
     if (metadata_file_.is_open()) {
       metadata_file_ << metadata_.str();
+      DLOGV("CWB metadata written to file");
       metadata_file_.close();
     }
     metadata_.str(std::string());
   }
 
-  cwb_state_.cwb_client = kCWBClientNone;
-  cwb_state_.cwb_status = CWBStatus::kCWBAvailable;
+  {
+    std::lock_guard<std::mutex> lock(cwb_state_lock_);
+    cwb_state_.cwb_client = kCWBClientNone;
+    cwb_state_.cwb_status = CWBStatus::kCWBAvailable;
+  }
 
   return 0;
 }
@@ -656,6 +672,7 @@ int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_ind
 }
 
 void FrameCaptureImpl::DestroyOutputBuffers() {
+  std::unique_lock<std::mutex> lock(buffer_manage_lock_);
   for (auto it : fd_buffer_base_map_) {
     if (munmap(it.second, output_buffer_.size) != 0) {
       DLOGE("unmap failed with err %d", errno);
@@ -747,6 +764,11 @@ int FrameCaptureImpl::AllocateOutputBuffers(CwbConfig &cwb_config) {
   }
 
   return 0;
+}
+
+void FrameCaptureImpl::SetSessionType(SessionType session_type) {
+  std::lock_guard<std::mutex> lock(cwb_state_lock_);
+  session_type_ = session_type;
 }
 
 int FrameCaptureImpl::ProcessData(int opcode, std::vector<char *> data) {
