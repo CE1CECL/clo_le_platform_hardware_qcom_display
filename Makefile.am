@@ -10,5 +10,6 @@ SUBDIRS = libdebug \
           libmetadatahandler \
           libvsynchandler \
           dbus-qservice \
-          libframecapture
+          libframecapture \
+          codec2-composer
 
