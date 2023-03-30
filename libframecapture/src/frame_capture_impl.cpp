@@ -285,8 +285,8 @@ int FrameCaptureImpl::InitCompressionCtx() {
   }
 
   // Allocate output buffers for compression.
-  info.buffer_config.width = INT(static_cast<float>(info.alloc_buffer_info.aligned_width *
-                             buffer_size) / info.alloc_buffer_info.size) + 1;
+  float metadata_factor = FLOAT(buffer_size) / info.alloc_buffer_info.size;
+  info.buffer_config.width = INT(info.alloc_buffer_info.aligned_width * metadata_factor) + 1;
 
   for (uint32_t i = 0; i < buffer_depth; i++) {
     buffer_allocator_->AllocateBuffer(&info);
