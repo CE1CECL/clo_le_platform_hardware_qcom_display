@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_CONNECTOR_H__
 #define __DRM_CONNECTOR_H__
 
@@ -49,9 +55,9 @@ namespace sde_drm {
 
 class DRMConnector {
  public:
-  explicit DRMConnector(int fd) : fd_(fd) {}
+  explicit DRMConnector(DRMMaster *drm_master) : drm_master_(drm_master) {}
   ~DRMConnector();
-  void InitAndParse(drmModeConnector *conn);
+  void InitAndParse(const int fd, drmModeConnector *conn);
   void Lock() { status_ = DRMStatus::BUSY; }
   void Unlock() { status_ = DRMStatus::FREE; }
   DRMStatus GetStatus() { return status_; }
@@ -65,17 +71,17 @@ class DRMConnector {
   void Dump();
 
  private:
-  void ParseProperties();
-  void ParseCapabilities(uint64_t blob_id, DRMConnectorInfo *info);
-  void ParseCapabilities(uint64_t blob_id, drm_panel_hdr_properties *hdr_info);
-  void ParseModeProperties(uint64_t blob_id, DRMConnectorInfo *info);
-  void ParseCapabilities(uint64_t blob_id, drm_msm_ext_hdr_properties *hdr_info);
-  void ParseCapabilities(uint64_t blob_id, std::vector<uint8_t> *edid);
-  void ParseCapabilities(uint64_t blob_id, uint64_t *panel_id);
+  void ParseProperties(const int drm_fd);
+  void ParseCapabilities(const int drm_fd, uint64_t blob_id, DRMConnectorInfo *info);
+  void ParseCapabilities(const int drm_fd, uint64_t blob_id, drm_panel_hdr_properties *hdr_info);
+  void ParseModeProperties(const int drm_fd, uint64_t blob_id, DRMConnectorInfo *info);
+  void ParseCapabilities(const int drm_fd, uint64_t blob_id, drm_msm_ext_hdr_properties *hdr_info);
+  void ParseCapabilities(const int drm_fd, uint64_t blob_id, std::vector<uint8_t> *edid);
+  void ParseCapabilities(const int drm_fd, uint64_t blob_id, uint64_t *panel_id);
   void SetROI(drmModeAtomicReq *req, uint32_t obj_id, uint32_t num_roi,
               DRMRect *conn_rois);
 
-  int fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   drmModeConnector *drm_connector_ = {};
   DRMPropertyManager prop_mgr_ {};
   bool skip_connector_reload_ = false; //  Usually set to true for new TV/pluggable displays.
@@ -88,8 +94,8 @@ class DRMConnector {
 
 class DRMConnectorManager {
  public:
-  explicit DRMConnectorManager(int fd) : fd_(fd) {}
-  void Init(drmModeRes *res);
+  explicit DRMConnectorManager(DRMMaster *drm_master) : drm_master_(drm_master) {}
+  void Init(const int drm_fd, drmModeRes *res);
   void Update();
   void DeInit() {}
   void DumpAll();
@@ -106,7 +112,7 @@ class DRMConnectorManager {
   ~DRMConnectorManager() {}
 
  private:
-  int fd_ = -1;
+  DRMMaster *drm_master_ = {};
   std::mutex lock_;
   // Map of connector id to DRMConnector *
   std::map<uint32_t, std::unique_ptr<DRMConnector>> connector_pool_{};

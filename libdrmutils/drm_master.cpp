@@ -88,36 +88,64 @@ void DRMMaster::DestroyInstance() {
 }
 
 int DRMMaster::Init() {
-  // Retry to open msm_drm after 25ms delay untill drm master fd is get.
-  // Even after 1000ms, if not able to get the master fd, will return with error.
-  uint8_t retry_count = 0;
-  std::chrono::milliseconds retry_time_ms;
-  auto begin_time = std::chrono::system_clock::now();
+  dev_fd_ = DrmOpenSlave();
+
+  return (dev_fd_ < 0) ? -ENODEV : 0;
+}
+
+int DRMMaster::DrmOpenSlave() {
+  int fd = drmOpen("msm_drm", nullptr);
+  if(fd < 0) {
+    DRM_LOGE("drmOpen failed");
+    return -ENODEV;
+  } else if (drmIsMaster(fd)) {
+    int slave_fd = drmOpen("msm_drm", nullptr);
+    drmClose(fd);
+    fd = slave_fd;
+  }
+
+  return fd;
+}
+
+bool DRMMaster::IsDRMMaster() {
+  return drmIsMaster(dev_fd_);
+}
+
+bool DRMMaster::SetDRMMaster() {
+  if (drmIsMaster(dev_fd_)) {
+    DRM_LOGI("DRM fd is already set as master\n");
+    return true;
+  }
+
+  drmSetMaster(dev_fd_);
+  if(drmIsMaster(dev_fd_)) {
+    DRM_LOGV("drm set master Success drm fd %d ismaster %d\n", dev_fd_, drmIsMaster(dev_fd_));
+    return true;
+  }
+
+  // TODO(user): Proper cleanup
+  uint32_t retry_count = 0;
+  // Retry to get master drm fd after each 2ms delay untill drm fd is master.
+  // if not able to get the master fd even after kMaxRetryCount iteration, return with error.
   do {
+    drmClose(dev_fd_);
+    dev_fd_ = -1;
     dev_fd_ = drmOpen("msm_drm", nullptr);
-    if (dev_fd_ < 0) {
-      DRM_LOGE("drmOpen failed with error %d, retry count %d", dev_fd_, retry_count);
-    } else {
-      // If opened fd is not master then close the fd and retry for master fd.
-      if (drmIsMaster(dev_fd_)) {
-        return 0;
-      }
-      DRM_LOGE("Not able to get the master fd retry count %d", retry_count);
-      drmClose(dev_fd_);
-      dev_fd_ = -1;
+
+    if(drmIsMaster(dev_fd_)) {
+      drmSetClientCap(dev_fd_, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
+      drmSetClientCap(dev_fd_, DRM_CLIENT_CAP_ATOMIC, 1);
+      DRM_LOGV("drm set master Success new drm fd %d ismaster %d\n", dev_fd_, drmIsMaster(dev_fd_));
+      return true;
     }
 
-    auto end_time = std::chrono::system_clock::now();
-    retry_time_ms = std::chrono::duration_cast<std::chrono::milliseconds>(end_time - begin_time);
-    if (retry_time_ms.count() >= kMaxDrmOpenTimeMs) {
-      return -ENODEV;
-    }
+    DRM_LOGW("Failed to set drm as master retry count %d\n", ++retry_count);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  } while (retry_count < kMaxRetryCount);
+  DRM_LOGE("Timeout!! failed to set drm as master dev_fd_ %d ismaster %d\n", dev_fd_,
+            drmIsMaster(dev_fd_));
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(25));
-    retry_count++;
-  } while (dev_fd_ < 0 && retry_time_ms.count() < kMaxDrmOpenTimeMs);
-
-  return 0;
+  return false;
 }
 
 DRMMaster::~DRMMaster() {

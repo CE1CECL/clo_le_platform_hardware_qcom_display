@@ -89,6 +89,7 @@
 #define VIDEO_FBID_LIMIT 16
 #define OFFLINE_ROTATOR_FBID_LIMIT 2
 
+using drm_utils::DRMMaster;
 using sde_drm::DRMPowerMode;
 using sde_drm::DRMColorComponent;
 
@@ -320,7 +321,7 @@ class HWDeviceDRM : public HWInterface {
   int32_t display_id_ = -1;
   sde_drm::DRMDisplayType disp_type_ = {};
   HWInfoInterface *hw_info_intf_ = {};
-  int dev_fd_ = -1;
+  DRMMaster *drm_master_ = {};
   Registry registry_;
   sde_drm::DRMDisplayToken token_ = {};
   HWResourceInfo hw_resource_ = {};

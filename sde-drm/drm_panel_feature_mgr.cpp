@@ -30,7 +30,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -69,11 +69,14 @@
 #include <errno.h>
 #include <string>
 #include <drm_logger.h>
+#include <drm_master.h>
 #include <cstring>
 #include <regex>
 #include <inttypes.h>
 
 #include "drm_panel_feature_mgr.h"
+
+using drm_utils::DRMMaster;
 
 #define __CLASS__ "DRMPanelFeatureMgr"
 
@@ -99,18 +102,18 @@ DRMPanelFeatureMgrIntf *GetPanelFeatureManagerIntf() {
 void DRMPanelFeatureMgr::Init(int fd, drmModeRes* res) {
   lock_guard<mutex> lock(lock_);
 
+  DRMMaster::GetInstance(&drm_master_);
   if (!res || (fd < 0)) {
     DRM_LOGE("Invalid arguments for init - fd %d and DRM resources pointer 0x%pK", fd, (void *)res);
     return;
   }
 
   drm_res_ = res;
-  dev_fd_ = fd;
 
   for (int i = 0; i < res->count_crtcs; i++) {
-    drmModeCrtc *crtc = drmModeGetCrtc(dev_fd_, res->crtcs[i]);
+    drmModeCrtc *crtc = drmModeGetCrtc(fd, res->crtcs[i]);
     if (crtc) {
-      int err = InitObjectProps(crtc->crtc_id, DRM_MODE_OBJECT_CRTC);
+      int err = InitObjectProps(fd, crtc->crtc_id, DRM_MODE_OBJECT_CRTC);
       if (err) {
         DRM_LOGE("Failed to get crtc props %d", crtc->crtc_id);
       }
@@ -119,9 +122,9 @@ void DRMPanelFeatureMgr::Init(int fd, drmModeRes* res) {
   }
 
   for (int i = 0; i < res->count_connectors; i++) {
-    drmModeConnector *conn = drmModeGetConnector(dev_fd_, res->connectors[i]);
+    drmModeConnector *conn = drmModeGetConnector(fd, res->connectors[i]);
     if (conn) {
-      int err = InitObjectProps(conn->connector_id, DRM_MODE_OBJECT_CONNECTOR);
+      int err = InitObjectProps(fd, conn->connector_id, DRM_MODE_OBJECT_CONNECTOR);
       if (err) {
         DRM_LOGE("Failed to get conn %d properties", conn->connector_id);
       }
@@ -175,10 +178,11 @@ void DRMPanelFeatureMgr::Init(int fd, drmModeRes* res) {
 
 void DRMPanelFeatureMgr::Deinit() {
   int ret = 0;
+  int32_t dev_fd = drm_master_->GetHandle();
   for (int i = kDRMPanelFeatureDsppIndex; i < kDRMPanelFeatureMax; i++) {
     DRMPanelFeatureID prop_id = static_cast<DRMPanelFeatureID>(i);
     if (drm_prop_blob_ids_map_[prop_id]) {
-      ret = drmModeDestroyPropertyBlob(dev_fd_, drm_prop_blob_ids_map_[prop_id]);
+      ret = drmModeDestroyPropertyBlob(dev_fd, drm_prop_blob_ids_map_[prop_id]);
       if (ret) {
         DRM_LOGE("failed to destroy blob for feature %d, ret = %d", prop_id, ret);
         return;
@@ -189,14 +193,14 @@ void DRMPanelFeatureMgr::Deinit() {
   }
 }
 
-int DRMPanelFeatureMgr::InitObjectProps(int obj_id, int obj_type) {
-  if (dev_fd_ < 0 || obj_id < 0) {
-    DRM_LOGE("Invalid dev_fd_ %d or crtc_id %d", dev_fd_, obj_id);
+int DRMPanelFeatureMgr::InitObjectProps(int fd, int obj_id, int obj_type) {
+  if (fd < 0 || obj_id < 0) {
+    DRM_LOGE("Invalid dev fd %d or crtc_id %d", fd, obj_id);
     return -EINVAL;
   }
 
   drmModeObjectProperties *props =
-          drmModeObjectGetProperties(dev_fd_, obj_id, obj_type);
+          drmModeObjectGetProperties(fd, obj_id, obj_type);
   if (!props || !props->props || !props->prop_values) {
     DRM_LOGE("Failed to get props for obj_id:%d obj_type:%d", obj_id, obj_type);
     drmModeFreeObjectProperties(props);
@@ -204,7 +208,7 @@ int DRMPanelFeatureMgr::InitObjectProps(int obj_id, int obj_type) {
   }
 
   for (uint32_t j = 0; j < props->count_props; j++) {
-    drmModePropertyRes *info = drmModeGetProperty(dev_fd_, props->props[j]);
+    drmModePropertyRes *info = drmModeGetProperty(fd, props->props[j]);
     if (!info) {
       continue;
     }
@@ -226,7 +230,8 @@ int DRMPanelFeatureMgr::InitObjectProps(int obj_id, int obj_type) {
 }
 
 void DRMPanelFeatureMgr::ParsePanelId(uint32_t blob_id, DRMPanelFeatureInfo *info) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd_, blob_id);
+  int32_t dev_fd = drm_master_->GetHandle();
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -287,7 +292,8 @@ void DRMPanelFeatureMgr::ParseDemuraResources(drmModePropertyRes *prop, uint64_t
 
 void DRMPanelFeatureMgr::ParseDsppCapabilities(uint32_t blob_id, std::vector<int> *values,
                                                uint32_t *size, const std::string str) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd_, blob_id);
+  int32_t dev_fd = drm_master_->GetHandle();
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd, blob_id);
   if (!blob) {
     DRM_LOGW("Unable to find blob for id %d", blob_id);
     return;
@@ -325,7 +331,8 @@ void DRMPanelFeatureMgr::ParseDsppCapabilities(uint32_t blob_id, std::vector<int
 
 void DRMPanelFeatureMgr::ParseCapabilities(uint32_t blob_id, char* value, uint32_t max_len,
                                            const std::string str) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd_, blob_id);
+  int32_t dev_fd = drm_master_->GetHandle();
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd, blob_id);
   if (!blob) {
     DRM_LOGW("Unable to find blob for id %d", blob_id);
     return;
@@ -363,6 +370,7 @@ void DRMPanelFeatureMgr::ParseCapabilities(uint32_t blob_id, char* value, uint32
 
 void DRMPanelFeatureMgr::GetPanelFeatureInfo(DRMPanelFeatureInfo *info) {
   lock_guard<mutex> lock(lock_);
+  int32_t dev_fd = drm_master_->GetHandle();
 
   if (!info) {
     DRM_LOGE("Invalid input, DRMPanelFeatureInfo is NULL");
@@ -388,7 +396,7 @@ void DRMPanelFeatureMgr::GetPanelFeatureInfo(DRMPanelFeatureInfo *info) {
   }
 
   drmModeObjectProperties *props =
-          drmModeObjectGetProperties(dev_fd_, info->obj_id, info->obj_type);
+          drmModeObjectGetProperties(dev_fd, info->obj_id, info->obj_type);
   if (!props || !props->props || !props->prop_values) {
     drmModeFreeObjectProperties(props);
     DRM_LOGE("Failed to Get properties for obj: %d type:%d", info->obj_id, info->obj_type);
@@ -396,7 +404,7 @@ void DRMPanelFeatureMgr::GetPanelFeatureInfo(DRMPanelFeatureInfo *info) {
   }
 
   for (uint32_t j = 0; j < props->count_props; j++) {
-    drmModePropertyRes *property = drmModeGetProperty(dev_fd_, props->props[j]);
+    drmModePropertyRes *property = drmModeGetProperty(dev_fd, props->props[j]);
     if (!property) {
       continue;
     }
@@ -427,7 +435,7 @@ void DRMPanelFeatureMgr::GetPanelFeatureInfo(DRMPanelFeatureInfo *info) {
       ParseDsppCapabilities(props->prop_values[j],
               reinterpret_cast<std::vector<int> *>(info->prop_ptr), &(info->prop_size), "rc");
     } else if (drm_prop_type_map_[info->prop_id] == DRMPropType::kPropBlob) {
-      drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd_, props->prop_values[j]);
+      drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(dev_fd, props->prop_values[j]);
       if (!blob || !blob->data || !blob->length) {
         return;
       }
@@ -533,6 +541,7 @@ void DRMPanelFeatureMgr::MarkForNullCommit(const DRMDisplayToken &token, const D
 void DRMPanelFeatureMgr::ApplyDirtyFeature(drmModeAtomicReq *req, const DRMDisplayToken &token,
                                            DRMPanelFeatureInfo &info) {
   int ret = 0;
+  int32_t dev_fd = drm_master_->GetHandle();
   if (info.prop_id >= kDRMPanelFeatureMax) {
     DRM_LOGE("invalid property info to set id %d value ptr %" PRIu64, info.prop_id, info.prop_ptr);
     return;
@@ -563,7 +572,7 @@ void DRMPanelFeatureMgr::ApplyDirtyFeature(drmModeAtomicReq *req, const DRMDispl
       return;
     }
 
-    ret = drmModeCreatePropertyBlob(dev_fd_, reinterpret_cast<void *> (info.prop_ptr),
+    ret = drmModeCreatePropertyBlob(dev_fd, reinterpret_cast<void *> (info.prop_ptr),
             info.prop_size, &blob_id);
     if (ret || blob_id == 0) {
       DRM_LOGE("failed to create blob ret %d, id = %d prop_ptr:%" PRIu64 " prop_sz:%d",
@@ -572,7 +581,7 @@ void DRMPanelFeatureMgr::ApplyDirtyFeature(drmModeAtomicReq *req, const DRMDispl
     }
 
     if (drm_prop_blob_ids_map_[info.prop_id]) {
-      ret = drmModeDestroyPropertyBlob(dev_fd_, drm_prop_blob_ids_map_[info.prop_id]);
+      ret = drmModeDestroyPropertyBlob(dev_fd, drm_prop_blob_ids_map_[info.prop_id]);
       if (ret) {
         DRM_LOGE("failed to destroy blob for feature %d, ret = %d", info.prop_id, ret);
         return;

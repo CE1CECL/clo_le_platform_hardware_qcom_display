@@ -510,9 +510,7 @@ HWDeviceDRM::HWDeviceDRM(BufferAllocator *buffer_allocator, HWInfoInterface *hw_
 
 DisplayError HWDeviceDRM::Init() {
   int ret = 0;
-  DRMMaster *drm_master = {};
-  DRMMaster::GetInstance(&drm_master);
-  drm_master->GetHandle(&dev_fd_);
+  DRMMaster::GetInstance(&drm_master_);
   DRMLibLoader *drm_lib_loader = DRMLibLoader::GetInstance();
 
   if (!drm_lib_loader) {
@@ -520,7 +518,7 @@ DisplayError HWDeviceDRM::Init() {
     return kErrorResources;
   }
 
-  drm_lib_loader->FuncGetDRMManager()(dev_fd_, &drm_mgr_intf_);
+  drm_lib_loader->FuncGetDRMManager()(drm_master_, &drm_mgr_intf_);
 
   if (-1 == display_id_) {
     if (drm_mgr_intf_->RegisterDisplay(disp_type_, &token_)) {
@@ -1804,22 +1802,14 @@ DisplayError HWDeviceDRM::DefaultCommit(HWLayersInfo *hw_layers_info) {
     layer.input_buffer.release_fence = nullptr;
   }
 
-  DRMMaster *master = nullptr;
-  int ret = DRMMaster::GetInstance(&master);
-  if (ret < 0) {
-    DLOGE("Failed to acquire DRMMaster instance");
-    return kErrorResources;
-  }
-
   DRMResMgr *res_mgr = nullptr;
-  ret = DRMResMgr::GetInstance(&res_mgr);
+  int ret = DRMResMgr::GetInstance(&res_mgr);
   if (ret < 0) {
     DLOGE("Failed to acquire DRMResMgr instance");
     return kErrorResources;
   }
 
-  int dev_fd = -1;
-  master->GetHandle(&dev_fd);
+  int32_t dev_fd = drm_master_->GetHandle();
 
   uint32_t connector_id = 0;
   res_mgr->GetConnectorId(&connector_id);
@@ -2962,7 +2952,8 @@ DisplayError HWDeviceDRM::SetupConcurrentWritebackModes() {
 
   int ret = -EINVAL;
 #ifdef DRM_IOCTL_SDE_WB_CONFIG
-  ret = drmIoctl(dev_fd_, DRM_IOCTL_SDE_WB_CONFIG, &cwb_cfg);
+  int32_t dev_fd = drm_master_->GetHandle();
+  ret = drmIoctl(dev_fd, DRM_IOCTL_SDE_WB_CONFIG, &cwb_cfg);
 #endif
   if (ret) {
     drm_mgr_intf_->UnregisterDisplay(&(cwb_config_.token));

@@ -27,13 +27,22 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_MANAGER_H__
 #define __DRM_MANAGER_H__
 
+#include <drm_master.h>
 #include <drm_interface.h>
 #include <mutex>
 #include "drm_dpps_mgr_intf.h"
 #include "drm_panel_feature_mgr_intf.h"
+
+using drm_utils::DRMMaster;
 
 namespace sde_drm {
 
@@ -80,13 +89,13 @@ class DRMManager : public DRMManagerInterface {
   DRMDppsManagerIntf *GetDppsMgrIntf();
   DRMPanelFeatureMgrIntf *GetPanelFeatureMgrIntf();
 
-  static DRMManager *GetInstance(int fd);
+  static DRMManager *GetInstance(DRMMaster *drm_master);
   static void Destroy();
 
  private:
-  int Init(int drm_fd);
+  int Init(DRMMaster *drm_master);
 
-  int fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   DRMPlaneManager *plane_mgr_ = {};
   DRMConnectorManager *conn_mgr_ = {};
   DRMEncoderManager *encoder_mgr_ = {};

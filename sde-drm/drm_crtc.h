@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_CRTC_H__
 #define __DRM_CRTC_H__
 
@@ -48,8 +54,9 @@ namespace sde_drm {
 
 class DRMCrtc {
  public:
-  DRMCrtc(int fd, uint32_t crtc_index) : fd_(fd), crtc_index_(crtc_index) {}
-  void InitAndParse(drmModeCrtc *crtc);
+  DRMCrtc(DRMMaster *drm_master, uint32_t crtc_index) : drm_master_(drm_master),
+                                                        crtc_index_(crtc_index) {}
+  void InitAndParse(const int drm_fd, drmModeCrtc *crtc);
   DRMStatus GetStatus() { return status_; }
   void GetInfo(DRMCrtcInfo *info);
   void SetModeBlobID(uint64_t blob_id);
@@ -69,8 +76,8 @@ class DRMCrtc {
   ~DRMCrtc();
 
  private:
-  void ParseProperties();
-  void ParseCapabilities(uint64_t blob_id);
+  void ParseProperties(const int drm_fd);
+  void ParseCapabilities(const int drm_fd, uint64_t blob_id);
   void ParseCompRatio(std::string line, bool real_time);
   void SetROI(drmModeAtomicReq *req, uint32_t obj_id, uint32_t num_roi,
               DRMRect *crtc_rois);
@@ -83,7 +90,7 @@ class DRMCrtc {
   // Currently hardcoded to 10. In future we need to query bit depth from driver.
   static const int kSolidFillHwBitDepth = 10;
 
-  int fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   uint32_t crtc_index_ = {};
   uint64_t mode_blob_id_ = 0;
   drmModeCrtc *drm_crtc_ = {};
@@ -108,8 +115,8 @@ class DRMCrtc {
 
 class DRMCrtcManager {
  public:
-  explicit DRMCrtcManager(int fd) : fd_(fd) {}
-  void Init(drmModeRes *res);
+  explicit DRMCrtcManager(DRMMaster *drm_master) : drm_master_(drm_master) {}
+  void Init(const int32_t drm_fd, drmModeRes *res);
   void DeInit() {}
   void DumpAll();
   void DumpByID(uint32_t id);
@@ -125,7 +132,7 @@ class DRMCrtcManager {
   void GetCrtcList(std::vector<uint32_t> *crtc_ids);
 
  private:
-  int fd_ = -1;
+  DRMMaster *drm_master_ = {};
   std::map<uint32_t, std::unique_ptr<DRMCrtc>> crtc_pool_{};
     // GLobal Scaler LUT blobs
   uint32_t dir_lut_blob_id_ = 0;

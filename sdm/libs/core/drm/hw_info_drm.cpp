@@ -30,7 +30,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -167,20 +167,18 @@ DisplayError HWInfoDRM::Init() {
   default_mode_ = (DRMLibLoader::GetInstance()->IsLoaded() == false);
   if (!default_mode_) {
     DRMMaster *drm_master = {};
-    int dev_fd = -1;
     DRMMaster::GetInstance(&drm_master);
     if (!drm_master) {
       DLOGE("Failed to acquire DRMMaster instance");
       return kErrorCriticalResource;
     }
-    drm_master->GetHandle(&dev_fd);
 
     DRMLibLoader *drm_lib_loader = DRMLibLoader::GetInstance();
     if (!drm_lib_loader) {
       DLOGE("Failed to acquire DRMLibLoader instance");
       return kErrorCriticalResource;
     }
-    drm_lib_loader->FuncGetDRMManager()(dev_fd, &drm_mgr_intf_);
+    drm_lib_loader->FuncGetDRMManager()(drm_master, &drm_mgr_intf_);
 
     if (!drm_mgr_intf_) {
       DRMLibLoader::Destroy();

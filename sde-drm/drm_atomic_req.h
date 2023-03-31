@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_ATOMIC_REQ_H__
 #define __DRM_ATOMIC_REQ_H__
 
@@ -42,7 +48,7 @@ class DRMManager;
 
 class DRMAtomicReq : public DRMAtomicReqInterface {
  public:
-  DRMAtomicReq(int fd, DRMManager *drm_manager);
+  DRMAtomicReq(DRMMaster *drm_master, DRMManager *drm_manager);
   virtual ~DRMAtomicReq();
   virtual int Perform(DRMOps op_code, uint32_t obj_id, ...);
   virtual int Commit(bool synchronous, bool retain_planes);
@@ -50,9 +56,9 @@ class DRMAtomicReq : public DRMAtomicReqInterface {
   int Init(const DRMDisplayToken &tok);
 
  private:
+  DRMMaster *drm_master_ = nullptr;
   drmModeAtomicReq *drm_atomic_req_ = {};
   DRMManager *drm_mgr_ = {};
-  int fd_ = -1;
   DRMDisplayToken token_ = {};
 };
 

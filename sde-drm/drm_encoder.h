@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_ENCODER_H__
 #define __DRM_ENCODER_H__
 
@@ -45,8 +51,8 @@ namespace sde_drm {
 
 class DRMEncoder {
  public:
-  explicit DRMEncoder(int fd) : fd_(fd) {}
-  DRMEncoder(int fd, uint32_t id, uint32_t type) : fd_(fd), fake_id_(id), fake_type_(type) {}
+  explicit DRMEncoder(DRMMaster *drm_master) : drm_master_(drm_master) {}
+  DRMEncoder(uint32_t id, uint32_t type) : fake_id_(id), fake_type_(type) {}
   void InitAndParse(drmModeEncoder *encoder);
   DRMStatus GetStatus() { return status_; }
   void GetInfo(DRMEncoderInfo *info);
@@ -66,7 +72,7 @@ class DRMEncoder {
   ~DRMEncoder();
 
  private:
-  int fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   drmModeEncoder *drm_encoder_ = {};
   DRMStatus status_ = DRMStatus::FREE;
   DRMEncoderInfo encoder_info_ = {};
@@ -78,9 +84,9 @@ class DRMEncoder {
 
 class DRMEncoderManager {
  public:
-  explicit DRMEncoderManager(int fd) : fd_(fd) {}
+  explicit DRMEncoderManager(DRMMaster *drm_master) : drm_master_(drm_master) {}
   ~DRMEncoderManager();
-  void Init(drmModeRes *res);
+  void Init(const int32_t drm_fd, drmModeRes *res);
   void InsertSecondaryDSI();
   void DeInit() {}
   void DumpAll();
@@ -93,7 +99,7 @@ class DRMEncoderManager {
   void MapCrtcToEncoder(std::map<uint32_t, uint32_t> *crtc_to_encoder);
 
  private:
-  int fd_ = -1;
+  DRMMaster *drm_master_ = {};
   std::map<uint32_t, std::unique_ptr<DRMEncoder>> encoder_pool_{};
   int GetDisplayTypeCode(uint32_t encoder_type);
 };

@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -79,6 +79,8 @@
 #include "hw_interface.h"
 
 #define __CLASS__ "DisplayBuiltIn"
+
+using drm_utils::DRMMaster;
 
 namespace sdm {
 
@@ -796,6 +798,22 @@ void DisplayBuiltIn::UpdateCalibration(DisplayState state) {
                         });
 }
 
+// TODO(user): Clean up
+DisplayError DisplayBuiltIn::SetDRMMaster() {
+  DRMMaster *drm_master = {};
+  DRMMaster::GetInstance(&drm_master);
+  if (drm_master->IsDRMMaster()) {
+    return kErrorNone;
+  }
+
+  if (drm_master->SetDRMMaster() == false) {
+    DLOGE("Failed to set drm as master");
+    return kErrorPermission;
+  }
+
+  return kErrorNone;
+}
+
 DisplayError DisplayBuiltIn::SetDisplayState(DisplayState state, bool teardown,
                                              shared_ptr<Fence> *release_fence) {
   ClientLock lock(disp_mutex_);
@@ -804,6 +822,12 @@ DisplayError DisplayBuiltIn::SetDisplayState(DisplayState state, bool teardown,
 
   if ((state == kStateOn) && deferred_config_.IsDeferredState()) {
     SetDeferredFpsConfig();
+  }
+
+  error = SetDRMMaster();
+  if (error != kErrorNone) {
+    DLOGE("SetDRMMaster Failed!!");
+    return error;
   }
 
   // Must go in NullCommit

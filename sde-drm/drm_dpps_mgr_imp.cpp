@@ -27,13 +27,22 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #include <cstring>
 #include <errno.h>
 #include <drm_logger.h>
+#include <drm_master.h>
 
 #include "libdrm_macros.h"
 #include "drm/drm_fourcc.h"
 #include "drm_dpps_mgr_imp.h"
+
+using drm_utils::DRMMaster;
 
 #define __CLASS__ "DRMDppsManagerImp"
 namespace sde_drm {
@@ -56,22 +65,21 @@ DRMDppsManagerImp::~DRMDppsManagerImp() {
 
   conn_id_ = -1;
   crtc_id_ = -1;
-  drm_fd_ = -1;
 }
 
-int DRMDppsManagerImp::GetDrmResources(drmModeRes* res) {
+int DRMDppsManagerImp::GetDrmResources(const int drm_fd, drmModeRes* res) {
   int enc_id = -1;
   drmModeConnector *conn = NULL;
   drmModeEncoder *enc = NULL;
   drmModeCrtc *crtc = NULL;
 
-  if (drm_fd_ < 0 ) {
-    DRM_LOGE("Invalid drm_fd_ %d", drm_fd_);
+  if (drm_fd < 0 ) {
+    DRM_LOGE("Invalid drm_fd %d", drm_fd);
     return -EINVAL;
   }
 
   for (auto i = 0; i < res->count_connectors; i++) {
-    conn = drmModeGetConnector(drm_fd_, res->connectors[i]);
+    conn = drmModeGetConnector(drm_fd, res->connectors[i]);
     if (conn && conn->connector_type == DRM_MODE_CONNECTOR_DSI &&
         conn->count_modes && conn->connection == DRM_MODE_CONNECTED) {
       DRM_LOGI("Found connector %d", conn->connector_id);
@@ -88,7 +96,7 @@ int DRMDppsManagerImp::GetDrmResources(drmModeRes* res) {
   }
 
   for (auto i = 0; i < conn->count_encoders; i++) {
-    enc = drmModeGetEncoder(drm_fd_, conn->encoders[i]);
+    enc = drmModeGetEncoder(drm_fd, conn->encoders[i]);
     if (enc && enc->encoder_type == DRM_MODE_ENCODER_DSI) {
       DRM_LOGI("Found encoder %d", enc->encoder_id);
       enc_id = enc->encoder_id;
@@ -108,7 +116,7 @@ int DRMDppsManagerImp::GetDrmResources(drmModeRes* res) {
 
   for (auto i = 0; i < res->count_crtcs; i++) {
     if (enc->possible_crtcs & (1 << i)) {
-      crtc = drmModeGetCrtc(drm_fd_, res->crtcs[i]);
+      crtc = drmModeGetCrtc(drm_fd, res->crtcs[i]);
       if (crtc) {
         DRM_LOGI("Found crtc %d", crtc->crtc_id);
         crtc_id_ = crtc->crtc_id;
@@ -131,21 +139,21 @@ int DRMDppsManagerImp::GetDrmResources(drmModeRes* res) {
   return 0;
 }
 
-int DRMDppsManagerImp::InitCrtcProps() {
-  if (drm_fd_ < 0 || crtc_id_ < 0) {
-    DRM_LOGE("Invalid drm_fd_ %d or crtc_id_ %d", drm_fd_, crtc_id_);
+int DRMDppsManagerImp::InitCrtcProps(const int drm_fd) {
+  if (drm_fd < 0 || crtc_id_ < 0) {
+    DRM_LOGE("Invalid drm_fd %d or crtc_id_ %d", drm_fd, crtc_id_);
     return -EINVAL;
   }
 
   drmModeObjectProperties *props =
-    drmModeObjectGetProperties(drm_fd_, crtc_id_, DRM_MODE_OBJECT_CRTC);
+    drmModeObjectGetProperties(drm_fd, crtc_id_, DRM_MODE_OBJECT_CRTC);
   if (!props || !props->props || !props->prop_values) {
     drmModeFreeObjectProperties(props);
     return -EINVAL;
   }
 
   for (uint32_t j = 0; j < props->count_props; j++) {
-    drmModePropertyRes *info = drmModeGetProperty(drm_fd_, props->props[j]);
+    drmModePropertyRes *info = drmModeGetProperty(drm_fd, props->props[j]);
     if (!info) {
       continue;
     }
@@ -166,22 +174,22 @@ int DRMDppsManagerImp::InitCrtcProps() {
   return 0;
 }
 
-int DRMDppsManagerImp::InitConnProps()
+int DRMDppsManagerImp::InitConnProps(const int drm_fd)
 {
-  if (drm_fd_ < 0 || conn_id_ < 0) {
-    DRM_LOGE("Invalid drm_fd_ %d or conn_id_ %d", drm_fd_, conn_id_);
+  if (drm_fd < 0 || conn_id_ < 0) {
+    DRM_LOGE("Invalid drm_fd %d or conn_id_ %d", drm_fd, conn_id_);
     return -EINVAL;
   }
 
   drmModeObjectProperties *props =
-      drmModeObjectGetProperties(drm_fd_, conn_id_, DRM_MODE_OBJECT_CONNECTOR);
+      drmModeObjectGetProperties(drm_fd, conn_id_, DRM_MODE_OBJECT_CONNECTOR);
   if (!props || !props->props || !props->prop_values) {
     drmModeFreeObjectProperties(props);
     return -EINVAL;
   }
 
   for (uint32_t j = 0; j < props->count_props; j++) {
-    drmModePropertyRes *info = drmModeGetProperty(drm_fd_, props->props[j]);
+    drmModePropertyRes *info = drmModeGetProperty(drm_fd, props->props[j]);
     if (!info) {
       continue;
     }
@@ -205,24 +213,23 @@ int DRMDppsManagerImp::InitConnProps()
 void DRMDppsManagerImp::Init(int fd, drmModeRes* res) {
   std::lock_guard<std::mutex> guard(api_lock_);
   int ret = 0;
-
+  DRMMaster::GetInstance(&drm_master_);
   if (fd < 0 || !res) {
     DRM_LOGE("Invalid drm fd %d or res %pK", fd, res);
     return;
   }
 
-  drm_fd_ = fd;
-  ret = GetDrmResources(res);
+  ret = GetDrmResources(fd, res);
   if (ret) {
     DRM_LOGE("Failed to get DRM resources %d", ret);
     return;
   } else {
-    ret = InitCrtcProps();
+    ret = InitCrtcProps(fd);
     if (ret) {
       DRM_LOGE("Failed to initialize crtc properties %d", ret);
       return;
     }
-    ret = InitConnProps();
+    ret = InitConnProps(fd);
     if (ret) {
       DRM_LOGE("Failed to initialize conn properties %d", ret);
       return;
@@ -456,8 +463,9 @@ int DRMDppsManagerImp::InitLtmBuffers(struct DRMDppsFeatureInfo *info) {
   struct drm_mode_fb_cmd2 fb_obj;
   struct drm_gem_close gem_close;
 
-  if (drm_fd_ < 0) {
-    DRM_LOGE("Invalid drm_fd_ %d", drm_fd_);
+  int drm_fd = drm_master_->GetHandle();
+  if (drm_fd < 0) {
+    DRM_LOGE("Invalid drm_fd %d", drm_fd);
     return -EINVAL;
   }
 
@@ -500,7 +508,7 @@ int DRMDppsManagerImp::InitLtmBuffers(struct DRMDppsFeatureInfo *info) {
   for (i = 0; i < buffers->num_of_buffers && !ret; i++) {
     std::memset(&prime_req, 0, sizeof(drm_prime_handle));
     prime_req.fd = buffers->ion_buffer_fd[i];
-    ret = drmIoctl(drm_fd_, DRM_IOCTL_PRIME_FD_TO_HANDLE, &prime_req);
+    ret = drmIoctl(drm_fd, DRM_IOCTL_PRIME_FD_TO_HANDLE, &prime_req);
     if (ret) {
       ret = -errno;
       DRM_LOGE("failed get prime handle: %d", ret);
@@ -509,7 +517,7 @@ int DRMDppsManagerImp::InitLtmBuffers(struct DRMDppsFeatureInfo *info) {
     ltm_buffers.ion_buffer_fd[i] = buffers->ion_buffer_fd[i];
 
     fb_obj.handles[0] = prime_req.handle;
-    ret = drmIoctl(drm_fd_, DRM_IOCTL_MODE_ADDFB2, &fb_obj);
+    ret = drmIoctl(drm_fd, DRM_IOCTL_MODE_ADDFB2, &fb_obj);
     if (ret) {
       ret = -errno;
       DRM_LOGE("return value from addFB2: %d", ret);
@@ -524,7 +532,7 @@ int DRMDppsManagerImp::InitLtmBuffers(struct DRMDppsFeatureInfo *info) {
      */
     std::memset(&gem_close, 0, sizeof(gem_close));
     gem_close.handle = prime_req.handle;
-    ret = drmIoctl(drm_fd_, DRM_IOCTL_GEM_CLOSE, &gem_close);
+    ret = drmIoctl(drm_fd, DRM_IOCTL_GEM_CLOSE, &gem_close);
     if(ret) {
       ret = -errno;
       DRM_LOGE("return value from GEM_CLOSE: %d\n", ret);
@@ -561,10 +569,11 @@ int DRMDppsManagerImp::DeInitLtmBuffers() {
   int ret = 0;
   uint32_t i = 0;
 
-  if (drm_fd_ < 0) {
+  if (!drm_master_) {
     return -EINVAL;
   }
 
+  int drm_fd = drm_master_->GetHandle();
   for (auto& it : ltm_buffers_map_) {
     DRMDppsLtmBuffers& ltm_buffers = it.second;
     for (i = 0; i < ltm_buffers.num_of_buffers; i++) {
@@ -575,7 +584,7 @@ int DRMDppsManagerImp::DeInitLtmBuffers() {
 
       if (ltm_buffers.drm_fb_id[i] >= 0) {
 #ifdef DRM_IOCTL_MSM_RMFB2
-        ret = drmIoctl(drm_fd_, DRM_IOCTL_MSM_RMFB2, &ltm_buffers.drm_fb_id[i]);
+        ret = drmIoctl(drm_fd, DRM_IOCTL_MSM_RMFB2, &ltm_buffers.drm_fb_id[i]);
         if (ret) {
           ret = errno;
           DRM_LOGE("RMFB2 failed for fb_id %d with error %d", ltm_buffers.drm_fb_id[i], ret);

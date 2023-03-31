@@ -69,6 +69,7 @@
 #include <display/drm/sde_drm.h>
 #include <drm/msm_drm.h>
 #include <drm_logger.h>
+#include <drm_master.h>
 #include <errno.h>
 #include <string.h>
 
@@ -85,6 +86,8 @@
 #include "drm_utils.h"
 #include "drm_property.h"
 #include "drm_connector.h"
+
+using drm_utils::DRMMaster;
 
 namespace sde_drm {
 
@@ -296,13 +299,13 @@ static int32_t GetColorspace(DRMColorspace drm_colorspace) {
 
 #define __CLASS__ "DRMConnectorManager"
 
-void DRMConnectorManager::Init(drmModeRes *resource) {
+void DRMConnectorManager::Init(const int drm_fd, drmModeRes *resource) {
   lock_guard<mutex> lock(lock_);
   for (int i = 0; i < resource->count_connectors; i++) {
-    unique_ptr<DRMConnector> conn(new DRMConnector(fd_));
-    drmModeConnector *libdrm_conn = drmModeGetConnector(fd_, resource->connectors[i]);
+    unique_ptr<DRMConnector> conn(new DRMConnector(drm_master_));
+    drmModeConnector *libdrm_conn = drmModeGetConnector(drm_fd, resource->connectors[i]);
     if (libdrm_conn) {
-      conn->InitAndParse(libdrm_conn);
+      conn->InitAndParse(drm_fd, libdrm_conn);
       connector_pool_[resource->connectors[i]] = std::move(conn);
     } else {
       DRM_LOGE("Critical error: drmModeGetConnector() failed for connector %u.",
@@ -338,7 +341,8 @@ static inline vector<uint32_t> GetFpValues(const string &fp_list) {
 
 void DRMConnectorManager::Update() {
   lock_guard<mutex> lock(lock_);
-  drmModeRes *resource = drmModeGetResources(fd_);
+  int fd = drm_master_->GetHandle();
+  drmModeRes *resource = drmModeGetResources(fd);
 
   if (NULL == resource) {
     DRM_LOGE("drmModeGetResources() failed. Connector status not updated.");
@@ -376,10 +380,10 @@ void DRMConnectorManager::Update() {
   // Add new connectors in connector pool.
   for (auto &drmconn : drm_connectors) {
     DRM_LOGD("Adding connector id %u to pool.", drmconn.first);
-    unique_ptr<DRMConnector> conn(new DRMConnector(fd_));
-    drmModeConnector *libdrm_conn = drmModeGetConnector(fd_, drmconn.first);
+    unique_ptr<DRMConnector> conn(new DRMConnector(drm_master_));
+    drmModeConnector *libdrm_conn = drmModeGetConnector(fd, drmconn.first);
     if (libdrm_conn) {
-      conn->InitAndParse(libdrm_conn);
+      conn->InitAndParse(fd, libdrm_conn);
       conn->SetSkipConnectorReload(true);
       connector_pool_[drmconn.first] = std::move(conn);
     } else {
@@ -592,16 +596,16 @@ DRMConnector::~DRMConnector() {
   }
 }
 
-void DRMConnector::ParseProperties() {
+void DRMConnector::ParseProperties(const int drm_fd) {
   drmModeObjectProperties *props =
-      drmModeObjectGetProperties(fd_, drm_connector_->connector_id, DRM_MODE_OBJECT_CONNECTOR);
+      drmModeObjectGetProperties(drm_fd, drm_connector_->connector_id, DRM_MODE_OBJECT_CONNECTOR);
   if (!props || !props->props || !props->prop_values) {
     drmModeFreeObjectProperties(props);
     return;
   }
 
   for (uint32_t j = 0; j < props->count_props; j++) {
-    drmModePropertyRes *info = drmModeGetProperty(fd_, props->props[j]);
+    drmModePropertyRes *info = drmModeGetProperty(drm_fd, props->props[j]);
     if (!info) {
       continue;
     }
@@ -636,8 +640,8 @@ void DRMConnector::ParseProperties() {
   drmModeFreeObjectProperties(props);
 }
 
-void DRMConnector::ParseCapabilities(uint64_t blob_id, DRMConnectorInfo *info) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+void DRMConnector::ParseCapabilities(const int drm_fd, uint64_t blob_id, DRMConnectorInfo *info) {
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -723,8 +727,9 @@ void DRMConnector::ParseCapabilities(uint64_t blob_id, DRMConnectorInfo *info) {
   delete[] fmt_str;
 }
 
-void DRMConnector::ParseCapabilities(uint64_t blob_id, drm_panel_hdr_properties *hdr_info) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+void DRMConnector::ParseCapabilities(const int drm_fd, uint64_t blob_id,
+                                     drm_panel_hdr_properties *hdr_info) {
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -742,8 +747,9 @@ void DRMConnector::ParseCapabilities(uint64_t blob_id, drm_panel_hdr_properties 
   drmModeFreePropertyBlob(blob);
 }
 
-void DRMConnector::ParseModeProperties(uint64_t blob_id, DRMConnectorInfo *info) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+void DRMConnector::ParseModeProperties(const int drm_fd, uint64_t blob_id,
+                                       DRMConnectorInfo *info) {
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -907,8 +913,9 @@ void DRMConnector::ParseModeProperties(uint64_t blob_id, DRMConnectorInfo *info)
   delete[] fmt_str;
 }
 
-void DRMConnector::ParseCapabilities(uint64_t blob_id, drm_msm_ext_hdr_properties *hdr_info) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+void DRMConnector::ParseCapabilities(const int drm_fd, uint64_t blob_id,
+                                     drm_msm_ext_hdr_properties *hdr_info) {
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -933,8 +940,8 @@ void DRMConnector::ParseCapabilities(uint64_t blob_id, drm_msm_ext_hdr_propertie
   drmModeFreePropertyBlob(blob);
 }
 
-void DRMConnector::ParseCapabilities(uint64_t blob_id, std::vector<uint8_t> *edid) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+void DRMConnector::ParseCapabilities(const int drm_fd, uint64_t blob_id, std::vector<uint8_t> *edid) {
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -946,8 +953,8 @@ void DRMConnector::ParseCapabilities(uint64_t blob_id, std::vector<uint8_t> *edi
   drmModeFreePropertyBlob(blob);
 }
 
-void DRMConnector::ParseCapabilities(uint64_t blob_id, uint64_t *panel_id) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+void DRMConnector::ParseCapabilities(const int drm_fd, uint64_t blob_id, uint64_t *panel_id) {
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -972,12 +979,13 @@ void DRMConnector::ParseCapabilities(uint64_t blob_id, uint64_t *panel_id) {
 }
 
 int DRMConnector::GetInfo(DRMConnectorInfo *info) {
+  int fd = drm_master_->GetHandle();
   uint32_t conn_id = drm_connector_->connector_id;
   if (!skip_connector_reload_ && (IsTVConnector(drm_connector_->connector_type)
       || (DRM_MODE_CONNECTOR_VIRTUAL == drm_connector_->connector_type)
       || (DRM_MODE_CONNECTOR_DSI == drm_connector_->connector_type))) {
     // Reload since for some connectors like Virtual and DP, modes may change.
-    drmModeConnectorPtr drm_connector = drmModeGetConnector(fd_, conn_id);
+    drmModeConnectorPtr drm_connector = drmModeGetConnector(fd, conn_id);
     if (!drm_connector) {
       // Connector resource not found. This could happen if a connector is removed before a commit
       // was done on it. Mark the connector as disconnected for graceful teardown. Update 'info'
@@ -1015,7 +1023,7 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
   info->is_connected = IsConnected();
 
   drmModeObjectProperties *props =
-      drmModeObjectGetProperties(fd_, drm_connector_->connector_id, DRM_MODE_OBJECT_CONNECTOR);
+      drmModeObjectGetProperties(fd, drm_connector_->connector_id, DRM_MODE_OBJECT_CONNECTOR);
   if (!props || !props->props || !props->prop_values) {
     drmModeFreeObjectProperties(props);
     return -ENODEV;
@@ -1028,7 +1036,7 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
                           std::find(props->props, props->props + props->count_props,
                                     prop_mgr_.GetPropertyId(DRMProperty::HDR_PROPERTIES)));
     if (index < props->count_props)
-      ParseCapabilities(props->prop_values[index], &info->panel_hdr_prop);
+      ParseCapabilities(fd, props->prop_values[index], &info->panel_hdr_prop);
   }
 
   if (prop_mgr_.IsPropertyAvailable(DRMProperty::CAPABILITIES)) {
@@ -1036,7 +1044,7 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
                           std::find(props->props, props->props + props->count_props,
                                     prop_mgr_.GetPropertyId(DRMProperty::CAPABILITIES)));
     if (index < props->count_props)
-      ParseCapabilities(props->prop_values[index], info);
+      ParseCapabilities(fd, props->prop_values[index], info);
   }
 
   if (prop_mgr_.IsPropertyAvailable(DRMProperty::MODE_PROPERTIES)) {
@@ -1044,7 +1052,7 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
                           std::find(props->props, props->props + props->count_props,
                                     prop_mgr_.GetPropertyId(DRMProperty::MODE_PROPERTIES)));
     if (index < props->count_props)
-      ParseModeProperties(props->prop_values[index], info);
+      ParseModeProperties(fd, props->prop_values[index], info);
   }
 
   if (prop_mgr_.IsPropertyAvailable(DRMProperty::EXT_HDR_PROPERTIES)) {
@@ -1052,7 +1060,7 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
                           std::find(props->props, props->props + props->count_props,
                                     prop_mgr_.GetPropertyId(DRMProperty::EXT_HDR_PROPERTIES)));
     if (index < props->count_props)
-      ParseCapabilities(props->prop_values[index], &info->ext_hdr_prop);
+      ParseCapabilities(fd, props->prop_values[index], &info->ext_hdr_prop);
   }
 
   if (prop_mgr_.IsPropertyAvailable(DRMProperty::TOPOLOGY_CONTROL)) {
@@ -1065,7 +1073,7 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
     index = std::distance(props->props,
                           std::find(props->props, props->props + props->count_props,
                                     prop_mgr_.GetPropertyId(DRMProperty::EDID)));
-    ParseCapabilities(props->prop_values[index], &info->edid);
+    ParseCapabilities(fd, props->prop_values[index], &info->edid);
   }
 
   if (prop_mgr_.IsPropertyAvailable(DRMProperty::SUPPORTED_COLORSPACES)) {
@@ -1079,7 +1087,7 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
     index = std::distance(props->props,
                           std::find(props->props, props->props + props->count_props,
                                     prop_mgr_.GetPropertyId(DRMProperty::DEMURA_PANEL_ID)));
-    ParseCapabilities(props->prop_values[index], &info->panel_id);
+    ParseCapabilities(fd, props->prop_values[index], &info->panel_id);
   }
 
   drmModeFreeObjectProperties(props);
@@ -1087,10 +1095,10 @@ int DRMConnector::GetInfo(DRMConnectorInfo *info) {
   return 0;
 }
 
-void DRMConnector::InitAndParse(drmModeConnector *conn) {
+void DRMConnector::InitAndParse(const int fd, drmModeConnector *conn) {
   drm_connector_ = conn;
-  ParseProperties();
-  pp_mgr_ = std::unique_ptr<DRMPPManager>(new DRMPPManager(fd_));
+  ParseProperties(fd);
+  pp_mgr_ = std::unique_ptr<DRMPPManager>(new DRMPPManager(drm_master_));
   pp_mgr_->Init(prop_mgr_, DRM_MODE_OBJECT_CONNECTOR);
 }
 

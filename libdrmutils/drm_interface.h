@@ -74,9 +74,13 @@
 
 #include "xf86drm.h"
 #include "xf86drmMode.h"
+#include "drm_master.h"
 #include <drm/msm_drm.h>
 #include <display/drm/msm_drm_pp.h>
 #include <display/drm/sde_drm.h>
+
+using drm_utils::DRMMaster;
+
 namespace sde_drm {
 
 typedef std::map<std::pair<uint32_t, uint64_t>, float> CompRatioMap;
@@ -1181,7 +1185,7 @@ class DRMAtomicReqInterface {
 class DRMManagerInterface;
 
 /* Populates a singleton instance of DRMManager */
-typedef int (*GetDRMManager)(int fd, DRMManagerInterface **intf);
+typedef int (*GetDRMManager)(DRMMaster *drm_master, DRMManagerInterface **intf);
 
 /* Destroy DRMManager instance */
 typedef int (*DestroyDRMManager)();
