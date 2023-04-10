@@ -245,8 +245,10 @@ int DisplayComposerImpl::BuildLayerStack(const std::vector<ComposerBuffer> &buff
     layer->input_buffer.acquire_fence = r_field_fence;
     layer->input_buffer.flags.video = IsVideo(layer->input_buffer.format);
 
-    layer->blending = kBlendingPremultiplied;
+    // FSC to RGB expects blending as opaque, alpha & bg_alpha as 255.
+    layer->blending = kBlendingOpaque;
     layer->plane_alpha = 0xff;
+    layer->plane_bg_alpha = 0xff;
 
     layer->src_rect.left = 0;
     layer->src_rect.top = 0;
@@ -397,7 +399,7 @@ int DisplayComposerImpl::GetDisplayInfo(DisplayInfo *displayInfo) {
 
   displayInfo->width = display_config.fsc_panel ?
                        (display_config.x_pixels * display_config.num_fsc_fields) / 2 :
-                       display_config.x_pixels;
+                       display_config.x_pixels / 2;
   displayInfo->height = display_config.fsc_panel ?
                         display_config.y_pixels / display_config.num_fsc_fields :
                         display_config.y_pixels;
