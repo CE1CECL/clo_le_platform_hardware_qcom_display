@@ -2056,6 +2056,7 @@ DisplayError DisplayBuiltIn::BuildLayerStackStats(LayerStack *layer_stack) {
       hw_layers_info.game_present = true;
     }
     index++;
+    fsc_input_ = layer->input_buffer.planes[0].field != kFieldMax;
   }
 
   DLOGI_IF(kTagDisplay, "LayerStack layer_count: %zu, app_layer_count: %d, "

@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -429,6 +429,7 @@ class DisplayBase : public DisplayInterface, public CompManagerEventHandler {
   NoisePlugInFactoryIntf *noise_plugin_factory_intf_ = nullptr;
   bool noise_plugin_override_en_ = false;
   int32_t noise_override_zpos_ = -1;  // holds the overriden zpos/idx, used to mark sde_preferred
+  int fsc_input_ = 0;
 
  private:
   // Max tolerable power-state-change wait-times in milliseconds.

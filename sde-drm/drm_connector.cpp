@@ -720,7 +720,6 @@ void DRMConnector::ParseCapabilities(const int drm_fd, uint64_t blob_id, DRMConn
     } else if (line.find(num_fsc_fields) != string::npos) {
       info->num_fsc_fields = std::stoi(string(line, num_fsc_fields.length()));
     }
-    info->num_fsc_fields = 3;
   }
 
   drmModeFreePropertyBlob(blob);
