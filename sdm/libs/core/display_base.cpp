@@ -1433,10 +1433,6 @@ DisplayError DisplayBase::GetConfig(uint32_t index, DisplayConfigVariableInfo *v
   HWDisplayAttributes attrib;
   if (hw_intf_->GetDisplayAttributes(index, &attrib) == kErrorNone) {
     *variable_info = attrib;
-    if (!display_attributes_.fsc_panel) {
-      DLOGI("hardcode width to 1440 for RGB panel");
-      variable_info->x_pixels = 1440;
-    }
     if (custom_mixer_resolution_) {
       variable_info->x_pixels = fb_config_.x_pixels;
       variable_info->y_pixels = fb_config_.y_pixels;
