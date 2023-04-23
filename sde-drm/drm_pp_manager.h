@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_PP_MANAGER_H__
 #define __DRM_PP_MANAGER_H__
 
@@ -46,7 +52,7 @@ struct DRMPPPropInfo {
 
 class DRMPPManager {
  public:
-  explicit DRMPPManager(int fd);
+  explicit DRMPPManager(DRMMaster *drm_master);
   ~DRMPPManager();
   void Init(const DRMPropertyManager &pm, uint32_t object_type);
   void DeInit() {}
@@ -58,7 +64,7 @@ class DRMPPManager {
                         DRMPPFeatureInfo &feature);
   void SetPPEvent(uint32_t obj_id, DRMPPFeatureInfo &feature);
 
-  int fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   uint32_t object_type_ = std::numeric_limits<uint32_t>::max();
   DRMPPPropInfo pp_prop_map_[kPPFeaturesMax] = {};
 };

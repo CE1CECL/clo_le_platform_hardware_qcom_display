@@ -27,13 +27,23 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_DPPS_MGR_IMP_H__
 #define __DRM_DPPS_MGR_IMP_H__
+
+#include <drm_master.h>
 
 #include "drm_interface.h"
 #include "drm_property.h"
 #include "drm_dpps_mgr_intf.h"
 #include <mutex>
+
+using drm_utils::DRMMaster;
 
 namespace sde_drm {
 
@@ -58,9 +68,9 @@ class DRMDppsManagerImp : public DRMDppsManagerIntf {
   void GetDppsFeatureInfo(DRMDppsFeatureInfo *info);
 
  private:
-  int GetDrmResources(drmModeRes* res);
-  int InitCrtcProps();
-  int InitConnProps();
+  int GetDrmResources(const int drm_fd, drmModeRes* res);
+  int InitCrtcProps(const int drm_fd);
+  int InitConnProps(const int drm_fd);
   int InitLtmBuffers(struct DRMDppsFeatureInfo *info);
   int DeInitLtmBuffers();
 
@@ -72,7 +82,7 @@ class DRMDppsManagerImp : public DRMDppsManagerIntf {
   DRMPropertyManager prop_mgr_ {};
   int conn_id_ = -1;
   int crtc_id_ = -1;
-  int drm_fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   std::vector<std::pair<uint32_t, drm_msm_ltm_buffers_ctrl>> ltm_buffers_ctrl_map_;
   std::vector<std::pair<uint32_t, DRMDppsLtmBuffers>> ltm_buffers_map_;
   std::mutex api_lock_;

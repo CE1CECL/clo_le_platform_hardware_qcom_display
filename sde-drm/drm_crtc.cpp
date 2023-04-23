@@ -30,7 +30,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -68,6 +68,7 @@
 #include <drm.h>
 #include <display/drm/sde_drm.h>
 #include <drm_logger.h>
+#include <drm_master.h>
 #include <drm/drm_fourcc.h>
 #include <string.h>
 
@@ -81,6 +82,8 @@
 #include "drm_utils.h"
 #include "drm_crtc.h"
 #include "drm_property.h"
+
+using drm_utils::DRMMaster;
 
 namespace sde_drm {
 
@@ -203,12 +206,12 @@ static void PopulateVMRequestStates(drmModePropertyRes *prop) {
 
 #define __CLASS__ "DRMCrtcManager"
 
-void DRMCrtcManager::Init(drmModeRes *resource) {
+void DRMCrtcManager::Init(const int32_t drm_fd, drmModeRes *resource) {
   for (int i = 0; i < resource->count_crtcs; i++) {
-    unique_ptr<DRMCrtc> crtc(new DRMCrtc(fd_, i));
-    drmModeCrtc *libdrm_crtc = drmModeGetCrtc(fd_, resource->crtcs[i]);
+    unique_ptr<DRMCrtc> crtc(new DRMCrtc(drm_master_, i));
+    drmModeCrtc *libdrm_crtc = drmModeGetCrtc(drm_fd, resource->crtcs[i]);
     if (libdrm_crtc) {
-      crtc->InitAndParse(libdrm_crtc);
+      crtc->InitAndParse(drm_fd, libdrm_crtc);
       crtc_pool_[resource->crtcs[i]] = std::move(crtc);
     } else {
       DRM_LOGE("Critical error: drmModeGetCrtc() failed for crtc %d.", resource->crtcs[i]);
@@ -246,6 +249,7 @@ void DRMCrtcManager::Perform(DRMOps code, uint32_t obj_id, drmModeAtomicReq *req
 }
 
 void DRMCrtcManager::SetScalerLUT(const DRMScalerLUTInfo &lut_info) {
+  int fd = drm_master_->GetHandle();
   // qseed3lite lut is hardcoded in HW. No need to program from sw.
   DRMCrtcInfo info;
   crtc_pool_.begin()->second->GetInfo(&info);
@@ -254,30 +258,31 @@ void DRMCrtcManager::SetScalerLUT(const DRMScalerLUTInfo &lut_info) {
   }
 
   if (lut_info.dir_lut_size) {
-    drmModeCreatePropertyBlob(fd_, reinterpret_cast<void *>(lut_info.dir_lut),
+    drmModeCreatePropertyBlob(fd, reinterpret_cast<void *>(lut_info.dir_lut),
                               lut_info.dir_lut_size, &dir_lut_blob_id_);
   }
   if (lut_info.cir_lut_size) {
-    drmModeCreatePropertyBlob(fd_, reinterpret_cast<void *>(lut_info.cir_lut),
+    drmModeCreatePropertyBlob(fd, reinterpret_cast<void *>(lut_info.cir_lut),
                               lut_info.cir_lut_size, &cir_lut_blob_id_);
   }
   if (lut_info.sep_lut_size) {
-    drmModeCreatePropertyBlob(fd_, reinterpret_cast<void *>(lut_info.sep_lut),
+    drmModeCreatePropertyBlob(fd, reinterpret_cast<void *>(lut_info.sep_lut),
                               lut_info.sep_lut_size, &sep_lut_blob_id_);
   }
 }
 
 void DRMCrtcManager::UnsetScalerLUT() {
+  int fd = drm_master_->GetHandle();
   if (dir_lut_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, dir_lut_blob_id_);
+    drmModeDestroyPropertyBlob(fd, dir_lut_blob_id_);
     dir_lut_blob_id_ = 0;
   }
   if (cir_lut_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, cir_lut_blob_id_);
+    drmModeDestroyPropertyBlob(fd, cir_lut_blob_id_);
     cir_lut_blob_id_ = 0;
   }
   if (sep_lut_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, sep_lut_blob_id_);
+    drmModeDestroyPropertyBlob(fd, sep_lut_blob_id_);
     sep_lut_blob_id_ = 0;
   }
 }
@@ -359,16 +364,16 @@ DRMCrtc::~DRMCrtc() {
   }
 }
 
-void DRMCrtc::ParseProperties() {
+void DRMCrtc::ParseProperties(const int drm_fd) {
   drmModeObjectProperties *props =
-    drmModeObjectGetProperties(fd_, drm_crtc_->crtc_id, DRM_MODE_OBJECT_CRTC);
+    drmModeObjectGetProperties(drm_fd, drm_crtc_->crtc_id, DRM_MODE_OBJECT_CRTC);
   if (!props || !props->props || !props->prop_values) {
     drmModeFreeObjectProperties(props);
     return;
   }
 
   for (uint32_t j = 0; j < props->count_props; j++) {
-    drmModePropertyRes *info = drmModeGetProperty(fd_, props->props[j]);
+    drmModePropertyRes *info = drmModeGetProperty(drm_fd, props->props[j]);
     if (!info) {
       continue;
     }
@@ -408,7 +413,7 @@ void DRMCrtc::ParseProperties() {
 
     prop_mgr_.SetPropertyId(prop_enum, info->prop_id);
     if (prop_enum == DRMProperty::CAPABILITIES) {
-      ParseCapabilities(props->prop_values[j]);
+      ParseCapabilities(drm_fd, props->prop_values[j]);
     }
     drmModeFreeProperty(info);
   }
@@ -416,8 +421,8 @@ void DRMCrtc::ParseProperties() {
   drmModeFreeObjectProperties(props);
 }
 
-void DRMCrtc::ParseCapabilities(uint64_t blob_id) {
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+void DRMCrtc::ParseCapabilities(const int drm_fd, uint64_t blob_id) {
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -655,7 +660,8 @@ void DRMCrtc::Lock() {
 
 void DRMCrtc::Unlock() {
   if (mode_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, mode_blob_id_);
+    int fd = drm_master_->GetHandle();
+    drmModeDestroyPropertyBlob(fd, mode_blob_id_);
     mode_blob_id_ = 0;
   }
 
@@ -666,22 +672,23 @@ void DRMCrtc::Unlock() {
 
 void DRMCrtc::SetModeBlobID(uint64_t blob_id) {
   if (mode_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, mode_blob_id_);
+    int fd = drm_master_->GetHandle();
+    drmModeDestroyPropertyBlob(fd, mode_blob_id_);
   }
 
   mode_blob_id_ = blob_id;
 }
 
-void DRMCrtc::InitAndParse(drmModeCrtc *crtc) {
+void DRMCrtc::InitAndParse(const int drm_fd, drmModeCrtc *crtc) {
   drm_crtc_ = crtc;
-  ParseProperties();
-  pp_mgr_ = std::unique_ptr<DRMPPManager>(new DRMPPManager(fd_));
+  ParseProperties(drm_fd);
+  pp_mgr_ = std::unique_ptr<DRMPPManager>(new DRMPPManager(drm_master_));
   pp_mgr_->Init(prop_mgr_, DRM_MODE_OBJECT_CRTC);
 }
 
 void DRMCrtc::Perform(DRMOps code, drmModeAtomicReq *req, va_list args) {
   uint32_t obj_id = drm_crtc_->crtc_id;
-
+  int fd = drm_master_->GetHandle();
   switch (code) {
     case DRMOps::CRTC_SET_MODE: {
       drmModeModeInfo *mode = va_arg(args, drmModeModeInfo *);
@@ -689,7 +696,7 @@ void DRMCrtc::Perform(DRMOps code, drmModeAtomicReq *req, va_list args) {
       uint32_t blob_id = 0;
 
       if (mode) {
-        if (drmModeCreatePropertyBlob(fd_, (const void *)mode, sizeof(drmModeModeInfo), &blob_id)) {
+        if (drmModeCreatePropertyBlob(fd, (const void *)mode, sizeof(drmModeModeInfo), &blob_id)) {
           DRM_LOGE("drmModeCreatePropertyBlob failed for CRTC_SET_MODE, crtc %d", obj_id);
           return;
         }

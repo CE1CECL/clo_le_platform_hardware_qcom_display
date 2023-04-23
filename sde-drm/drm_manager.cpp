@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #include <drm_logger.h>
 
 #include <string.h>
@@ -44,8 +50,8 @@ using std::make_pair;
 
 extern "C" {
 
-int GetDRMManager(int fd, sde_drm::DRMManagerInterface **intf) {
-  sde_drm::DRMManager *drm_mgr = sde_drm::DRMManager::GetInstance(fd);
+int GetDRMManager(DRMMaster *drm_master, sde_drm::DRMManagerInterface **intf) {
+  sde_drm::DRMManager *drm_mgr = sde_drm::DRMManager::GetInstance(drm_master);
   if (!drm_mgr) {
     return -ENODEV;
   }
@@ -68,12 +74,12 @@ namespace sde_drm {
 DRMManager *DRMManager::s_drm_instance = NULL;
 mutex DRMManager::s_lock;
 
-DRMManager *DRMManager::GetInstance(int fd) {
+DRMManager *DRMManager::GetInstance(DRMMaster *drm_master) {
   lock_guard<mutex> lock(s_lock);
   if (!s_drm_instance) {
     s_drm_instance = new DRMManager();
 
-    int ret = s_drm_instance ? s_drm_instance->Init(fd) : DRM_ERR_INVALID;
+    int ret = s_drm_instance ? s_drm_instance->Init(drm_master) : DRM_ERR_INVALID;
     if (ret) {
       delete s_drm_instance;
       s_drm_instance = nullptr;
@@ -91,56 +97,62 @@ void DRMManager::Destroy() {
   }
 }
 
-int DRMManager::Init(int drm_fd) {
-  fd_ = drm_fd;
+int DRMManager::Init(DRMMaster *drm_master) {
+  drm_master_ = drm_master;
 
-  drmSetClientCap(fd_, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
-  drmSetClientCap(fd_, DRM_CLIENT_CAP_ATOMIC, 1);
+  int drm_fd = drm_master_->GetHandle();
+  if (drm_fd < 0) {
+    DRM_LOGE("Incorrect drm fd");
+    return DRM_ERR_INVALID;
+  }
 
-  drmModeRes *resource = drmModeGetResources(fd_);
+  drmSetClientCap(drm_fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
+  drmSetClientCap(drm_fd, DRM_CLIENT_CAP_ATOMIC, 1);
+
+  drmModeRes *resource = drmModeGetResources(drm_fd);
   if (resource == NULL) {
     DRM_LOGE("drmModeGetResources failed");
     return DRM_ERR_INVALID;
   }
 
-  conn_mgr_ = new DRMConnectorManager(fd_);
+  conn_mgr_ = new DRMConnectorManager(drm_master);
   if (!conn_mgr_) {
     DRM_LOGE("Failed to get Connector Mgr");
     return DRM_ERR_INVALID;
   }
-  conn_mgr_->Init(resource);
+  conn_mgr_->Init(drm_fd, resource);
 
-  encoder_mgr_ = new DRMEncoderManager(fd_);
+  encoder_mgr_ = new DRMEncoderManager(drm_master);
   if (!encoder_mgr_) {
     DRM_LOGE("Failed to get Encoder Mgr");
     return DRM_ERR_INVALID;
   }
-  encoder_mgr_->Init(resource);
+  encoder_mgr_->Init(drm_fd, resource);
 
-  crtc_mgr_ = new DRMCrtcManager(fd_);
+  crtc_mgr_ = new DRMCrtcManager(drm_master);
   if (!crtc_mgr_) {
     DRM_LOGE("Failed to get Crtc Mgr");
     return DRM_ERR_INVALID;
   }
-  crtc_mgr_->Init(resource);
+  crtc_mgr_->Init(drm_fd, resource);
 
-  plane_mgr_ = new DRMPlaneManager(fd_);
+  plane_mgr_ = new DRMPlaneManager(drm_master);
   if (!plane_mgr_) {
     DRM_LOGE("Failed to get Plane Mgr");
     return DRM_ERR_INVALID;
   }
-  plane_mgr_->Init();
+  plane_mgr_->Init(drm_fd);
 
   dpps_mgr_intf_ = GetDppsManagerIntf();
   if (dpps_mgr_intf_)
-    dpps_mgr_intf_->Init(fd_, resource);
+    dpps_mgr_intf_->Init(drm_fd, resource);
 
   panel_feature_mgr_intf_ = GetPanelFeatureManagerIntf();
   if (!panel_feature_mgr_intf_) {
     DRM_LOGE("Failed to get Panel feature Mgr");
     return DRM_ERR_INVALID;
   }
-  panel_feature_mgr_intf_->Init(fd_, resource);
+  panel_feature_mgr_intf_->Init(drm_fd, resource);
 
   drmModeFreeResources(resource);
 
@@ -352,7 +364,7 @@ DRMManager::~DRMManager() {
 }
 
 int DRMManager::CreateAtomicReq(const DRMDisplayToken &token, DRMAtomicReqInterface **intf) {
-  DRMAtomicReq *req = new DRMAtomicReq(fd_, this);
+  DRMAtomicReq *req = new DRMAtomicReq(drm_master_, this);
   int ret = req ? req->Init(token) : -ENOMEM;
 
   if (ret < 0) {

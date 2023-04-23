@@ -5,7 +5,6 @@
 
 #include <unistd.h>
 #include <string.h>
-#include <qservice.h>
 #include <debug_handler.h>
 #include <string>
 #include <vector>
@@ -24,12 +23,6 @@ DbusQservice & DbusQservice::GetInstance() {
 int DbusQserviceImpl::Connect(CallbackQService *obj) {
   if (!obj) {
     return -1;
-  }
-
-  char *value = getenv("DBUS_SESSION_BUS_ADDRESS");
-  if (!value) {
-    DLOGW("Can not start Dbus server!! Please export DBUS_SESSION_BUS_ADDRESS inside SHELL");
-    return 0;
   }
 
   mclient = obj;
@@ -100,9 +93,6 @@ int DbusQserviceImpl::DbusReqHandler() {
 
     int error = ExecuteData(input_data);
     DBusMessage *reply;
-    char answer[40] = {0};
-
-    snprintf(answer, sizeof(answer), "%s", (error == 0) ? "SUCCESS" : "FAILED");
     if ((reply = dbus_message_new_method_return(message)) == NULL) {
       DLOGE("Error in dbus_message_new_method_return\n");
       continue;
@@ -110,8 +100,7 @@ int DbusQserviceImpl::DbusReqHandler() {
 
     DBusMessageIter iter;
     dbus_message_iter_init_append(reply, &iter);
-    char *ptr = answer;
-    if (!dbus_message_iter_append_basic(&iter, DBUS_TYPE_STRING, &ptr)) {
+    if (!dbus_message_iter_append_basic(&iter, DBUS_TYPE_INT32, &error)) {
       DLOGE("Error in dbus_message_iter_append_basic\n");
       continue;
     }
@@ -142,7 +131,7 @@ int DbusQserviceImpl::StartDbusServer() {
     return 0;
   }
   dbus_error_init(&dbus_error);
-  connection_ = dbus_bus_get(DBUS_BUS_SESSION, &dbus_error);
+  connection_ = dbus_bus_get(DBUS_BUS_SYSTEM, &dbus_error);
 
   if (dbus_error_is_set(&dbus_error)) {
     LogDbusError("dbus_bus_get");

@@ -73,13 +73,18 @@ class DRMMaster {
    */
   int RemoveFbId(uint32_t fb_id);
   /* Poplulates master DRM fd
-   * Input:
-   *   fd: Pointer to store master fd into
+   * Returns:
+   *   fd: drm fd which is either master or slave
    */
-  void GetHandle(int *fd) { *fd = dev_fd_; }
+  int GetHandle() { return dev_fd_; }
   /* Returns true if the ref counted version of rmfb is being used */
   bool IsRmFbRefCounted();
-
+  /* Returns true if drm is set as master */
+  bool SetDRMMaster();
+  /* Returns true if drm fd is master */
+  bool IsDRMMaster();
+  /* Returns slave drm fd */
+  int DrmOpenSlave();
   /* Creates an instance of DRMMaster if it doesn't exist and initializes it. Threadsafe.
    * Input:
    *   master: Pointer to store a pointer to the instance
@@ -96,7 +101,7 @@ class DRMMaster {
   int dev_fd_ = -1;              // Master fd for DRM
   static DRMMaster *s_instance;  // Singleton instance
   static std::mutex s_lock;
-  static const uint32_t kMaxDrmOpenTimeMs = 1000;
+  static const uint32_t kMaxRetryCount = 1000;
 };
 
 }  // namespace drm_utils

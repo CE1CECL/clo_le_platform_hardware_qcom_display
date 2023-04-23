@@ -61,9 +61,9 @@ enum DRMPlaneLutState {
 
 class DRMPlane {
  public:
-  explicit DRMPlane(int fd, uint32_t priority);
+  explicit DRMPlane(DRMMaster *drm_master, uint32_t priority);
   ~DRMPlane();
-  void InitAndParse(drmModePlane *plane);
+  void InitAndParse(const int32_t drm_fd,drmModePlane *plane);
   void GetId(uint32_t *id) { *id = drm_plane_->plane_id; }
   void GetType(DRMPlaneType *type) { *type = plane_type_info_.type; }
   void GetPriority(uint32_t *priority) { *priority = priority_; }
@@ -97,11 +97,11 @@ class DRMPlane {
 
  private:
   typedef std::map<DRMProperty, std::tuple<uint64_t, drmModePropertyRes *>> PropertyMap;
-  void ParseProperties();
-  void GetTypeInfo(const PropertyMap &props);
+  void ParseProperties(const int32_t drm_fd);
+  void GetTypeInfo(const int32_t drm_fd, const PropertyMap &props);
   void PerformWrapper(DRMOps code, drmModeAtomicReq *req, ...);
 
-  int fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   uint32_t priority_ = 0;
   drmModePlane *drm_plane_ = {};
   DRMPlaneTypeInfo plane_type_info_{};
@@ -129,8 +129,8 @@ class DRMPlane {
 
 class DRMPlaneManager {
  public:
-  explicit DRMPlaneManager(int fd);
-  void Init();
+  explicit DRMPlaneManager(DRMMaster *drm_master);
+  void Init(const int32_t drm_fd);
   void DeInit() {}
   void GetPlanesInfo(DRMPlanesInfo *info);
   void DumpAll();
@@ -151,7 +151,7 @@ class DRMPlaneManager {
  private:
   void Perform(DRMOps code, drmModeAtomicReq *req, uint32_t obj_id, ...);
 
-  int fd_ = -1;
+  DRMMaster *drm_master_ = {};
   // Map of plane id to DRMPlane *
   std::map<uint32_t, std::unique_ptr<DRMPlane>> plane_pool_{};
   bool first_cycle_ = true;

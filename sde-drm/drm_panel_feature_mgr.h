@@ -27,6 +27,12 @@
 *
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __DRM_PANEL_FEATURE_MGR_H__
 #define __DRM_PANEL_FEATURE_MGR_H__
 
@@ -52,7 +58,7 @@ class DRMPanelFeatureMgr : public DRMPanelFeatureMgrIntf {
   void MarkForNullCommit(const DRMDisplayToken &token, const DRMPanelFeatureID &id);
 
  private:
-  int InitObjectProps(int obj_id, int obj_type);
+  int InitObjectProps(int fd, int obj_id, int obj_type);
   void ParseCapabilities(uint32_t blob_id, char* value, uint32_t max_len, const std::string str);
   void ParseDsppCapabilities(uint32_t blob_id, std::vector<int> *values, uint32_t *size,
                              const std::string str);
@@ -62,7 +68,7 @@ class DRMPanelFeatureMgr : public DRMPanelFeatureMgrIntf {
                          DRMPanelFeatureInfo &info);
 
   std::mutex lock_;
-  int dev_fd_ = -1;
+  DRMMaster *drm_master_ = nullptr;
   drmModeRes* drm_res_ = nullptr;
   DRMPropertyManager prop_mgr_ {};
   std::array<std::pair<bool, struct DRMPanelFeatureInfo>,

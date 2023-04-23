@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifndef __HW_EVENTS_DRM_H__
 #define __HW_EVENTS_DRM_H__
 
@@ -113,7 +119,6 @@ class HWEventsDRM : public HWEventsInterface {
   std::mutex vsync_mutex_;  // To protect vsync_enabled_ and vsync_registered_
   uint32_t idle_notify_index_ = UINT32_MAX;
   sde_drm::DRMDisplayToken token_ = {};
-  bool is_primary_ = false;
   uint32_t panel_dead_index_ = UINT32_MAX;
   uint32_t idle_pc_index_ = UINT32_MAX;
   bool disable_hw_recovery_ = false;
@@ -126,6 +131,7 @@ class HWEventsDRM : public HWEventsInterface {
   bool disable_mmrm_ = false;
   uint32_t mmrm_index_ = UINT32_MAX;
   uint32_t power_event_index_ = UINT32_MAX;
+  DRMMaster *drm_master_ = {};
 };
 
 }  // namespace sdm

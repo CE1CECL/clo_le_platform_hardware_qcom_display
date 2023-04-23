@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
-#ifndef __DBUS_QSERVICE_IMPL_H__
-#define __DBUS_QSERVICE_IMPL_H__
+#ifndef __QSERVICE_IMPL_H__
+#define __QSERVICE_IMPL_H__
 
 #include <dbus/dbus.h>
 #include <pthread.h>
 #include <errno.h>
-#include "qservice.h"
+#include <qservice.h>
 
 class DbusQserviceImpl :public DbusQservice {
  public:
@@ -36,4 +36,4 @@ class DbusQserviceImpl :public DbusQservice {
   const char *const METHOD_NAME = "Trigger";
 };
 
-#endif  // __DBUS_QSERVICE_IMPL_H__
+#endif  // __QSERVICE_IMPL_H__

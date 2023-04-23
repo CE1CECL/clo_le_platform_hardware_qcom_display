@@ -70,6 +70,7 @@
 // "virtual" keyword used for a variable. In future replace libdrm version drm.h with kernel
 // version drm/drm.h
 #include <drm_logger.h>
+#include <drm_master.h>
 #include <drm/drm_fourcc.h>
 #include <display/drm/sde_drm.h>
 
@@ -85,6 +86,8 @@
 #include "drm_utils.h"
 #include "drm_plane.h"
 #include "drm_property.h"
+
+using drm_utils::DRMMaster;
 
 namespace sde_drm {
 
@@ -375,20 +378,20 @@ static bool GetDRMonemapLutTypeFromPPFeatureID(DRMPPFeatureID id, DRMTonemapLutT
   return true;
 }
 
-DRMPlaneManager::DRMPlaneManager(int fd) : fd_(fd) {}
+DRMPlaneManager::DRMPlaneManager(DRMMaster *drm_master) : drm_master_(drm_master) {}
 
-void DRMPlaneManager::Init() {
-  drmModePlaneRes *resource = drmModeGetPlaneResources(fd_);
+void DRMPlaneManager::Init(const int32_t drm_fd) {
+  drmModePlaneRes *resource = drmModeGetPlaneResources(drm_fd);
   if (!resource) {
     return;
   }
 
   for (uint32_t i = 0; i < resource->count_planes; i++) {
     // The enumeration order itself is the priority from high to low
-    unique_ptr<DRMPlane> plane(new DRMPlane(fd_, i));
-    drmModePlane *libdrm_plane = drmModeGetPlane(fd_, resource->planes[i]);
+    unique_ptr<DRMPlane> plane(new DRMPlane(drm_master_, i));
+    drmModePlane *libdrm_plane = drmModeGetPlane(drm_fd, resource->planes[i]);
     if (libdrm_plane) {
-      plane->InitAndParse(libdrm_plane);
+      plane->InitAndParse(drm_fd, libdrm_plane);
       plane_pool_[resource->planes[i]] = std::move(plane);
     } else {
       DRM_LOGE("Critical error: drmModeGetPlane() failed for plane %d.", resource->planes[i]);
@@ -493,31 +496,33 @@ void DRMPlaneManager::PostCommit(uint32_t crtc_id, bool success) {
 }
 
 void DRMPlaneManager::SetScalerLUT(const DRMScalerLUTInfo &lut_info) {
+  int32_t fd = drm_master_->GetHandle();
   if (lut_info.dir_lut_size) {
-    drmModeCreatePropertyBlob(fd_, reinterpret_cast<void *>(lut_info.dir_lut),
+    drmModeCreatePropertyBlob(fd, reinterpret_cast<void *>(lut_info.dir_lut),
                               lut_info.dir_lut_size, &dir_lut_blob_id_);
   }
   if (lut_info.cir_lut_size) {
-    drmModeCreatePropertyBlob(fd_, reinterpret_cast<void *>(lut_info.cir_lut),
+    drmModeCreatePropertyBlob(fd, reinterpret_cast<void *>(lut_info.cir_lut),
                               lut_info.cir_lut_size, &cir_lut_blob_id_);
   }
   if (lut_info.sep_lut_size) {
-    drmModeCreatePropertyBlob(fd_, reinterpret_cast<void *>(lut_info.sep_lut),
+    drmModeCreatePropertyBlob(fd, reinterpret_cast<void *>(lut_info.sep_lut),
                               lut_info.sep_lut_size, &sep_lut_blob_id_);
   }
 }
 
 void DRMPlaneManager::UnsetScalerLUT() {
+  int32_t fd = drm_master_->GetHandle();
   if (dir_lut_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, dir_lut_blob_id_);
+    drmModeDestroyPropertyBlob(fd, dir_lut_blob_id_);
     dir_lut_blob_id_ = 0;
   }
   if (cir_lut_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, cir_lut_blob_id_);
+    drmModeDestroyPropertyBlob(fd, cir_lut_blob_id_);
     cir_lut_blob_id_ = 0;
   }
   if (sep_lut_blob_id_) {
-    drmModeDestroyPropertyBlob(fd_, sep_lut_blob_id_);
+    drmModeDestroyPropertyBlob(fd, sep_lut_blob_id_);
     sep_lut_blob_id_ = 0;
   }
 }
@@ -585,19 +590,19 @@ void DRMPlaneManager::GetPlaneIdsFromDescriptions(FetchResourceList &description
 #undef __CLASS__
 #define __CLASS__ "DRMPlane"
 
-DRMPlane::DRMPlane(int fd, uint32_t priority) : fd_(fd), priority_(priority) {}
+DRMPlane::DRMPlane(DRMMaster *drm_master, uint32_t priority) : drm_master_(drm_master), priority_(priority) {}
 
 DRMPlane::~DRMPlane() {
   drmModeFreePlane(drm_plane_);
 }
 
-void DRMPlane::GetTypeInfo(const PropertyMap &prop_map) {
+void DRMPlane::GetTypeInfo(const int32_t drm_fd, const PropertyMap &prop_map) {
   uint64_t blob_id = 0;
   drmModePropertyRes *prop = nullptr;
   DRMPlaneTypeInfo *info = &plane_type_info_;
   // Ideally we should check if this property type is a blob and then proceed.
   std::tie(blob_id, prop) = prop_map.at(DRMProperty::CAPABILITIES);
-  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(fd_, blob_id);
+  drmModePropertyBlobRes *blob = drmModeGetPropertyBlob(drm_fd, blob_id);
   if (!blob) {
     return;
   }
@@ -712,21 +717,21 @@ void DRMPlane::GetTypeInfo(const PropertyMap &prop_map) {
   delete[] fmt_str;
 }
 
-void DRMPlane::ParseProperties() {
+void DRMPlane::ParseProperties(const int32_t drm_fd) {
   // Map of property name to current value and property info pointer
   PropertyMap prop_map;
   bool csc = false;
   bool scaler = false;
   bool cursor = false;
   drmModeObjectProperties *props =
-      drmModeObjectGetProperties(fd_, drm_plane_->plane_id, DRM_MODE_OBJECT_PLANE);
+      drmModeObjectGetProperties(drm_fd, drm_plane_->plane_id, DRM_MODE_OBJECT_PLANE);
   if (!props || !props->props || !props->prop_values) {
     drmModeFreeObjectProperties(props);
     return;
   }
 
   for (uint32_t j = 0; j < props->count_props; j++) {
-    drmModePropertyRes *info = drmModeGetProperty(fd_, props->props[j]);
+    drmModePropertyRes *info = drmModeGetProperty(drm_fd, props->props[j]);
     if (!info) {
       continue;
     }
@@ -807,7 +812,7 @@ void DRMPlane::ParseProperties() {
   }
 
   plane_type_info_.type = type;
-  GetTypeInfo(prop_map);
+  GetTypeInfo(drm_fd, prop_map);
 
   for (auto &prop : prop_map) {
     drmModeFreeProperty(std::get<1>(prop.second));
@@ -816,11 +821,11 @@ void DRMPlane::ParseProperties() {
   drmModeFreeObjectProperties(props);
 }
 
-void DRMPlane::InitAndParse(drmModePlane *plane) {
+void DRMPlane::InitAndParse(const int32_t drm_fd, drmModePlane *plane) {
   drm_plane_ = plane;
-  ParseProperties();
+  ParseProperties(drm_fd);
 
-  unique_ptr<DRMPPManager> pp_mgr(new DRMPPManager(fd_));
+  unique_ptr<DRMPPManager> pp_mgr(new DRMPPManager(drm_master_));
   pp_mgr_ = std::move(pp_mgr);
   pp_mgr_->Init(prop_mgr_, DRM_MODE_OBJECT_PLANE);
 }

@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ * Changes from Qualcomm Innovation Center are provided under the following license:
+ * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #include <errno.h>
 
 #include "drm_master.h"
@@ -104,14 +110,14 @@ int DRMResMgr::GetInstance(DRMResMgr **res_mgr) {
 
 int DRMResMgr::Init() {
   DRMMaster *master = nullptr;
-  int dev_fd = -1;
+
 
   int ret = DRMMaster::GetInstance(&master);
   if (ret < 0) {
     return ret;
   }
 
-  master->GetHandle(&dev_fd);
+  int dev_fd = master->GetHandle();
   drmModeRes *res = drmModeGetResources(dev_fd);
   if (res == nullptr) {
     DRM_LOGE("drmModeGetResources failed");

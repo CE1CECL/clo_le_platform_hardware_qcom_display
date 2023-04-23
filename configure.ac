@@ -83,6 +83,7 @@ AC_CONFIG_FILES([ \
         sdm/libs/core/libsdmcore.pc \
         dbus-qservice/Makefile \
         libframecapture/Makefile \
+        codec2-composer/Makefile \
         ])
 AC_SUBST([CFLAGS])
 AC_SUBST([CC])

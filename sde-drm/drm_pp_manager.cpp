@@ -27,6 +27,12 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #ifdef PP_DRM_ENABLE
 #include <xf86drm.h>
 #include <xf86drmMode.h>
@@ -34,6 +40,7 @@
 #endif
 #include <errno.h>
 #include <drm_logger.h>
+#include <drm_master.h>
 #include <cstring>
 #include <algorithm>
 #include <memory>
@@ -43,26 +50,28 @@
 #include "drm_pp_manager.h"
 #include "drm_property.h"
 
+using drm_utils::DRMMaster;
+
 #define __CLASS__ "DRMPPManager"
 namespace sde_drm {
 
-DRMPPManager::DRMPPManager(int fd) : fd_(fd) {
+DRMPPManager::DRMPPManager(DRMMaster *drm_master) : drm_master_(drm_master) {
 }
 
 DRMPPManager::~DRMPPManager() {
 #ifdef PP_DRM_ENABLE
   DRMPPPropInfo prop_info = {};
 
+  int32_t fd = drm_master_->GetHandle();
   /* free previously created blob to avoid memory leak */
   for (int i = 0; i < kPPFeaturesMax; i++) {
     prop_info = pp_prop_map_[i];
     if (prop_info.blob_id > 0) {
-      drmModeDestroyPropertyBlob(fd_, prop_info.blob_id);
+      drmModeDestroyPropertyBlob(fd, prop_info.blob_id);
       prop_info.blob_id = 0;
     }
   }
 #endif
-  fd_ = -1;
 }
 
 void DRMPPManager::Init(const DRMPropertyManager &pm , uint32_t object_type) {
@@ -259,11 +268,12 @@ int DRMPPManager::SetPPBlobProperty(drmModeAtomicReq *req, uint32_t obj_id,
                                     DRMPPFeatureInfo &feature) {
   int ret = DRM_ERR_INVALID;
 #ifdef PP_DRM_ENABLE
+  int32_t fd = drm_master_->GetHandle();
   uint32_t blob_id = 0;
 
   /* free previously created blob for this feature if exist */
   if (prop_info->blob_id > 0) {
-    ret = drmModeDestroyPropertyBlob(fd_, prop_info->blob_id);
+    ret = drmModeDestroyPropertyBlob(fd, prop_info->blob_id);
     if (ret) {
       DRM_LOGE("failed to destroy property blob for feature %d, ret = %d", feature.id, ret);
       return ret;
@@ -278,7 +288,7 @@ int DRMPPManager::SetPPBlobProperty(drmModeAtomicReq *req, uint32_t obj_id,
     return 0;
   }
 
-  ret = drmModeCreatePropertyBlob(fd_, feature.payload, feature.payload_size, &blob_id);
+  ret = drmModeCreatePropertyBlob(fd, feature.payload, feature.payload_size, &blob_id);
   if (ret || blob_id == 0) {
     DRM_LOGE("failed to create property blob ret %d, blob_id = %d", ret, blob_id);
     return DRM_ERR_INVALID;

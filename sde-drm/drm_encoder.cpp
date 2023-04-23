@@ -27,11 +27,18 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+* Changes from Qualcomm Innovation Center are provided under the following license:
+* Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+* SPDX-License-Identifier: BSD-3-Clause-Clear
+*/
+
 #include <stdint.h>
 #include <stdlib.h>
 #include <drm.h>
 #include <display/drm/sde_drm.h>
 #include <drm_logger.h>
+#include <drm_master.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <algorithm>
@@ -43,6 +50,8 @@
 
 #include "drm_encoder.h"
 #include "drm_utils.h"
+
+using drm_utils::DRMMaster;
 
 namespace sde_drm {
 
@@ -57,10 +66,10 @@ using std::distance;
 
 DRMEncoderManager::~DRMEncoderManager() {}
 
-void DRMEncoderManager::Init(drmModeRes *resource) {
+void DRMEncoderManager::Init(const int32_t drm_fd, drmModeRes *resource) {
   for (int i = 0; i < resource->count_encoders; i++) {
-    unique_ptr<DRMEncoder> encoder(new DRMEncoder(fd_));
-    drmModeEncoder *libdrm_encoder = drmModeGetEncoder(fd_, resource->encoders[i]);
+    unique_ptr<DRMEncoder> encoder(new DRMEncoder(drm_master_));
+    drmModeEncoder *libdrm_encoder = drmModeGetEncoder(drm_fd, resource->encoders[i]);
     if (!libdrm_encoder) {
       DRM_LOGE("Critical error: drmModeGetEncoder() failed for encoder %d.", resource->encoders[i]);
       continue;
@@ -106,7 +115,7 @@ void DRMEncoderManager::InsertSecondaryDSI() {
   if (first_dsi_found && !second_dsi_found) {
     // Single panel use case is active, inject new DSI encoder
     uint32_t enc_id = first_dsi_id + 1;
-    unique_ptr<DRMEncoder> sec_dsi_enc(new DRMEncoder(fd_, enc_id, DRM_MODE_ENCODER_DSI));
+    unique_ptr<DRMEncoder> sec_dsi_enc(new DRMEncoder(enc_id, DRM_MODE_ENCODER_DSI));
     encoder_pool_[enc_id] = std::move(sec_dsi_enc);
     DRM_LOGI("Userspace has inserted secondary panel DSI encoder!");
   } else {
@@ -266,13 +275,14 @@ int DRMEncoder::GetPossibleCrtcIndices(std::set<uint32_t> *possible_crtc_indices
 }
 
 void DRMEncoder::Dump() {
+  int32_t fd = drm_master_->GetHandle();
   if (drm_encoder_) {
     DRM_LOGI("[driver-reported] id: %u encoder_type: %u crtc id: %u possible_crtcs: %u"
              "possible_clones: %u fd = %d",
              drm_encoder_->encoder_id, drm_encoder_->encoder_type, drm_encoder_->crtc_id,
-             drm_encoder_->possible_crtcs, drm_encoder_->possible_clones, fd_);
+             drm_encoder_->possible_crtcs, drm_encoder_->possible_clones, fd);
   } else {
-    DRM_LOGI("[userspace-only] id: %u encoder_type: %u fd = %d ", fake_id_, fake_type_, fd_);
+    DRM_LOGI("[userspace-only] id: %u encoder_type: %u fd = %d ", fake_id_, fake_type_, fd);
   }
 }
 

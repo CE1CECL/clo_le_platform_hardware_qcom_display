@@ -64,6 +64,7 @@
  */
 
 #include <drm_logger.h>
+#include <drm_master.h>
 
 #include "drm_atomic_req.h"
 #include "drm_connector.h"
@@ -72,11 +73,14 @@
 #include "drm_plane.h"
 #include "string.h"
 
+using drm_utils::DRMMaster;
+
 #define __CLASS__ "DRMAtomicReq"
 
 namespace sde_drm {
 
-DRMAtomicReq::DRMAtomicReq(int fd, DRMManager *drm_mgr) : drm_mgr_(drm_mgr), fd_(fd) {}
+DRMAtomicReq::DRMAtomicReq(DRMMaster *drm_master, DRMManager *drm_mgr) : drm_master_(drm_master),
+                                                                         drm_mgr_(drm_mgr) {}
 
 DRMAtomicReq::~DRMAtomicReq() {
   if (drm_atomic_req_) {
@@ -207,7 +211,8 @@ int DRMAtomicReq::Validate() {
   // because we just want to validate, not actually mark planes as removed
   drm_mgr_->GetPlaneMgr()->UnsetUnusedResources(token_.crtc_id, false/*is_commit*/,
                                                 drm_atomic_req_);
-  int ret = drmModeAtomicCommit(fd_, drm_atomic_req_,
+  int fd = drm_master_->GetHandle();
+  int ret = drmModeAtomicCommit(fd, drm_atomic_req_,
                                 DRM_MODE_ATOMIC_ALLOW_MODESET | DRM_MODE_ATOMIC_TEST_ONLY, nullptr);
   if (ret) {
     DRM_LOGE("drmModeAtomicCommit failed with error %d (%s).", errno, strerror(errno));
@@ -236,7 +241,8 @@ int DRMAtomicReq::Commit(bool synchronous, bool retain_planes) {
     flags |= DRM_MODE_ATOMIC_NONBLOCK;
   }
 
-  int ret = drmModeAtomicCommit(fd_, drm_atomic_req_, flags, nullptr);
+  int fd = drm_master_->GetHandle();
+  int ret = drmModeAtomicCommit(fd, drm_atomic_req_, flags, nullptr);
   if (ret) {
     DRM_LOGE("drmModeAtomicCommit failed with error %d (%s). crtc=%u", errno, strerror(errno), token_.crtc_id);
   }

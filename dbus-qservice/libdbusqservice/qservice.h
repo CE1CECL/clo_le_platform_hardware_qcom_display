@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: BSD-3-Clause-Clear
  */
 
-#ifndef __DBUS_QSERVICE_H__
-#define __DBUS_QSERVICE_H__
+#ifndef __QSERVICE_H__
+#define __QSERVICE_H__
 
 #include <vector>
 
@@ -20,4 +20,4 @@ class DbusQservice {
   virtual void Disconnect() = 0;
 };
 
-#endif  // __DBUS_QSERVICE_H__
+#endif  // __QSERVICE_H__
