@@ -79,8 +79,7 @@ int FrameCaptureImpl::ConfigureFCM(CWBPacketData &data) {
     metadata_ << "NUM_FRAMES = " << data.frame_dump_count << std::endl;
   }
 
-  int err = UpdateCWBRoiForFSC(cwb_roi, data.eye_index, data.field_index,
-                               &data.cwb_config.cwb_roi);
+  int err = UpdateCWBRoi(cwb_roi, data.eye_index, data.field_index, &data.cwb_config.cwb_roi);
   if (err) {
     DLOGE("Invalid CWB ROI on Fsc panel");
     TeardownConcurrentWriteback();
@@ -529,23 +528,26 @@ int FrameCaptureImpl::SetupCWBFile(BufferInfo buffer_info) {
   return 0;
 }
 
-int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_index,
-                                         int32_t field_index, sdm::LayerRect *out_roi) {
-  if (!display_config_.fsc_panel) {
-    return 0;
-  }
-
+int FrameCaptureImpl::UpdateCWBRoi(sdm::LayerRect cwb_roi, int32_t eye_index,
+                                   int32_t field_index, sdm::LayerRect *out_roi) {
   uint32_t lm_width = display_config_.x_pixels / 2;
   uint32_t lm_height = display_config_.y_pixels;
-  uint32_t eye_width = lm_width * display_config_.num_fsc_fields;
-  uint32_t eye_height = lm_height / display_config_.num_fsc_fields;
 
-  if ((INT(cwb_roi.left) % display_config_.num_fsc_fields != 0) ||
-      (INT(cwb_roi.top) % display_config_.num_fsc_fields != 0) ||
-      (INT(cwb_roi.right) % display_config_.num_fsc_fields != 0) ||
-      (INT(cwb_roi.bottom) % display_config_.num_fsc_fields != 0)) {
-    DLOGE("ROI should be multiple of %d", display_config_.num_fsc_fields);
-    return -1;
+  uint32_t eye_width = lm_width;
+  uint32_t eye_height = lm_height;
+  if (display_config_.fsc_panel) {
+    // For fsc lm_width will be actual width / num_fsc_field and
+    // height will be actual height * num_fsc_field
+    eye_width = lm_width * display_config_.num_fsc_fields;
+    eye_height = lm_height / display_config_.num_fsc_fields;
+
+    if ((INT(cwb_roi.left) % display_config_.num_fsc_fields != 0) ||
+        (INT(cwb_roi.top) % display_config_.num_fsc_fields != 0) ||
+        (INT(cwb_roi.right) % display_config_.num_fsc_fields != 0) ||
+        (INT(cwb_roi.bottom) % display_config_.num_fsc_fields != 0)) {
+      DLOGE("ROI should be multiple of %d", display_config_.num_fsc_fields);
+      return -1;
+    }
   }
 
   if (cwb_roi == (sdm::LayerRect){0, 0, 0, 0}) {
@@ -554,9 +556,10 @@ int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_ind
     out_roi->top = 0;
     out_roi->right = lm_width;
     out_roi->bottom = lm_height;
-  } else {
+  } else if (display_config_.fsc_panel) {
+    // Error checking for FSC panel for ROI specified by the client.
     if ((cwb_roi.top != 0) || (cwb_roi.bottom != eye_height) || (cwb_roi.right > eye_width)) {
-      DLOGE("Invalid ROI [l t r b] : [%f %f %f %f]", cwb_roi.left, cwb_roi.top,
+      DLOGE("Invalid ROI for FSC [l t r b] : [%f %f %f %f]", cwb_roi.left, cwb_roi.top,
              cwb_roi.right, cwb_roi.bottom);
       return -1;
     }
@@ -566,9 +569,21 @@ int FrameCaptureImpl::UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_ind
     out_roi->bottom = cwb_roi.bottom * display_config_.num_fsc_fields;
   }
 
+  sdm::LayerRect disp_eye_rect = {0, 0, static_cast<float>(lm_width),
+                                  static_cast<float>(lm_height)};
+  if (!Contains(disp_eye_rect, *out_roi)) {
+    DLOGE("cwb roi is not within Eye roi");
+    return -1;
+  }
+
   if (eye_index == kRightEye) {
     out_roi->left += lm_width;
     out_roi->right += lm_width;
+  }
+
+  if (!display_config_.fsc_panel && field_index != kAllFSCField) {
+    DLOGE("RGB display does not support Field dump");
+    return -1;
   }
 
   if (field_index == kRedFscField) {
