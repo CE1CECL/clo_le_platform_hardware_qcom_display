@@ -70,8 +70,8 @@ class FrameCaptureImpl : public FrameCaptureIntf, public CompressorCallback {
   void FillMetadata(struct CompStats &stats);
 
  private:
-  int UpdateCWBRoiForFSC(sdm::LayerRect cwb_roi, int32_t eye_index, int32_t field_index,
-                         sdm::LayerRect *out_roi);
+  int UpdateCWBRoi(sdm::LayerRect cwb_roi, int32_t eye_index, int32_t field_index,
+                   sdm::LayerRect *out_roi);
   int AllocateOutputBuffers(CwbConfig &cwb_config);
   void DestroyOutputBuffers();
   int SetupCWBFile(BufferInfo buffer_info);

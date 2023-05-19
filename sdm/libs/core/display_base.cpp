@@ -2847,16 +2847,10 @@ void DisplayBase::CommitLayerParams(LayerStack *layer_stack) {
     return;
   }
 
-  #ifdef SDM_VIRTUAL_DRIVER
-  if (display_attributes_.fsc_panel) {
+  if (fsc_input_) {
+    DLOGI("fsd input, no need to update buffers fds");
     return;
   }
-  #else
-  if (display_attributes_.num_fsc_fields) {
-    DLOGI("fsd panel, no need to update buffers fds");
-    return;
-  }
-  #endif
 
   // Copy the acquire fence from clients layers  to HWLayers
   uint32_t hw_layers_count = UINT32(disp_layer_stack_.info.hw_layers.size());
