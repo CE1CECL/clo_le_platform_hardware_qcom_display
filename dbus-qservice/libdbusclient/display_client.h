@@ -20,6 +20,14 @@ enum DisplayOpcodes {
   // <opcode = 2> <eye index> <Illumination Value>
   // eye index (type int32_t):  left eye = 0, right eye = 1
   // Illumination Value (type int32_t):  Range(0, 1023)
+  kSolidFill = 3,
+  // set solidfill Usage: <opcode = 3> <eye index> <solidfill value> <solidfill ROI>
+  // eye index (type int32_t):  left eye = 0, right eye = 1
+  // red pixel value (type int32_t):  range [0, 255]
+  // green pixel value (type int32_t):  range [0, 255]
+  // blue pixel value (type int32_t):  range [0, 255]
+  // solidfill ROI type (type int32_t) left top right bottom
+  // unset solidfill Usage: <opcode = 3>
 };
 
 extern "C" {

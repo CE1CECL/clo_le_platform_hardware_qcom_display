@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: BSD-3-Clause-Clear
 */
 
+#include <composer_display_impl.h>
 #include <frame_capture_intf.h>
 #include <vector>
 
@@ -190,6 +191,74 @@ int DisplayDbusHandler::HandleFrameDump(std::vector<char *> data) {
   return frame_capture_->ConfigureFCM(pkt);
 }
 
+int DisplayDbusHandler::ParseSolidFillArg(const std::vector<char *> &input_data,
+                                          uint32_t *eye_index, uint32_t *solidfill_color,
+                                          LayerRect *solidfill_roi) {
+  std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
+  // packet structure: <eye_index> <red pixel> <green pixel> <blue pixel> <ROI>
+  if (!((input_data.size() == kSolidFillCommandLength) ||
+      (input_data.size() == kSolidFillCommandLength + kROILength))) {
+    DLOGE("Invalid SolidFill config input size %d", input_data.size());
+    return -1;
+  }
+
+  int i = 0;
+  *eye_index = atoi(input_data[i++]);
+  if (*eye_index < kLeftEye || *eye_index > kRightEye) {
+    DLOGE("Invalid Eye Index %d", *eye_index);
+    return -1;
+  }
+
+  int32_t red = atoi(input_data[i++]);
+  if (red < 0 || red > kMaxSolidFillPixel) {
+    DLOGE("Invalid red pixels value %d", red);
+    return -1;
+  }
+
+  int32_t green = atoi(input_data[i++]);
+  if (green < 0 || green > kMaxSolidFillPixel) {
+    DLOGE("Invalid green pixels value %d", green);
+    return -1;
+  }
+
+  int32_t blue = atoi(input_data[i++]);
+  if (blue < 0 || blue > kMaxSolidFillPixel) {
+    DLOGE("Invalid blue pixels value %d", blue);
+    return -1;
+  }
+
+  *solidfill_color = (0xff << 24) | (red << 16) | (green << 16) | blue;
+
+  if (input_data.size() == kSolidFillCommandLength + kROILength) {
+    solidfill_roi->left = atoi(input_data[i++]);
+    solidfill_roi->top = atoi(input_data[i++]);
+    solidfill_roi->right = atoi(input_data[i++]);
+    solidfill_roi->bottom = atoi(input_data[i++]);
+  }
+
+  return 0;
+}
+
+int DisplayDbusHandler::HandleSolidFill(const std::vector<char *> &data) {
+  std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
+  if (data.size() == 0) {
+    // Remove the solidfill layers
+    return DisplayComposerImpl::GetInstance()->RemoveSolidFillContent();
+  }
+
+  uint32_t eye_index;
+  uint32_t color;
+  LayerRect solidfill_roi;
+  int ret = ParseSolidFillArg(data, &eye_index, &color, &solidfill_roi);
+  if (ret != 0) {
+    return ret;
+  }
+  ret = DisplayComposerImpl::GetInstance()->ProgramSolidFillContent(eye_index, color,
+                                                                    solidfill_roi);
+
+  return ret;
+}
+
 int DisplayDbusHandler::ProcessData(int opcode, std::vector<char *> data) {
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
   int ret = 0;
@@ -200,10 +269,13 @@ int DisplayDbusHandler::ProcessData(int opcode, std::vector<char *> data) {
   case kSetIllumination:
     ret = HandleIllumination(data);
     break;
-    default:
-      ret = -1;
-      DLOGE("opcode %d not supported", opcode);
-      break;
+  case kSolidFill:
+    ret = HandleSolidFill(data);
+    break;
+  default:
+    ret = -1;
+    DLOGE("opcode %d not supported", opcode);
+    break;
   }
   return ret;
 }

@@ -35,11 +35,18 @@ class DisplayDbusHandler : public CallbackQService {
                            IlluminationConfig *config);
   int HandleFrameDump(std::vector<char *> data);
   int ParseCWBArg(const std::vector<char *> &input_data, CWBPacketData *pkt);
+  int HandleSolidFill(const std::vector<char *> &data);
+  int ParseSolidFillArg(const std::vector<char *> &input_data, uint32_t *eye_index,
+                        uint32_t *solidfill_color, LayerRect *roi);
   DisplayInterface *display_intf_ = nullptr;
   BufferAllocator *buffer_allocator_ = nullptr;
   BufferSyncHandler *sync_handler_ = nullptr;
   FrameCaptureIntf *frame_capture_ = nullptr;
   std::recursive_mutex dbus_handler_mutex_;
+
+  static const uint32_t kMaxSolidFillPixel = 255;
+  static const uint32_t kSolidFillCommandLength = 4;
+  static const uint32_t kROILength = 4;
 };
 
 };  // namespace sdm

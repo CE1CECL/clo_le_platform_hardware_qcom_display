@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: BSD-3-Clause-Clear
 */
 
+#include <utils/rect.h>
 #include <vector>
 
 #include "composer_display_impl.h"
@@ -268,6 +269,23 @@ int DisplayComposerImpl::BuildLayerStack(const std::vector<ComposerBuffer> &buff
   return 0;
 }
 
+int DisplayComposerImpl::ValidateAndPresent() {
+  DisplayError error = display_intf_->Prepare(&layer_stack_);
+  if (error != kErrorNone) {
+    DLOGE("Prepare failed. Error = %d", error);
+    return -1;
+  }
+
+  error = display_intf_->Commit(&layer_stack_);
+  if (error != kErrorNone) {
+    DLOGE("Commit failed. Error = %d", error);
+    return -1;
+  }
+  prev_layer_stack_ = layer_stack_;
+
+  return 0;
+}
+
 int DisplayComposerImpl::ShowContent(const std::vector<ComposerBuffer> &buffers) {
   LOG_ENTRY();
   std::lock_guard<std::mutex> lock(disp_hal_mtx_);
@@ -277,24 +295,14 @@ int DisplayComposerImpl::ShowContent(const std::vector<ComposerBuffer> &buffers)
     return -1;
   }
 
-  DisplayError error = kErrorNone;
   BuildLayerStack(buffers);
 
-  error = display_intf_->Prepare(&layer_stack_);
-  if (error != kErrorNone) {
-    DLOGE("Prepare failed. Error = %d", error);
-    return -1;
-  }
-
-  error = display_intf_->Commit(&layer_stack_);
-  if (error != kErrorNone) {
-    DLOGE("Commit failed. Error = %d", error);
+  if (ValidateAndPresent() != 0) {
     return -1;
   }
 
   dbus_handler_->SetFCMSessionType(layer_stack_.flags.secure_present);
 
-  prev_layer_stack_ = layer_stack_;
   valid_layer_stack_ = true;
   cv_valid_stack_.notify_all();
 
@@ -302,54 +310,136 @@ int DisplayComposerImpl::ShowContent(const std::vector<ComposerBuffer> &buffers)
   return 0;
 }
 
-int DisplayComposerImpl::PrepareAndCommitSolidFill() {
-  CHECK_DISP_INTF_INST();
-  DisplayError error = kErrorNone;
-  layer_stack_ = LayerStack();
+int DisplayComposerImpl::AddSolidFillToLayerStack(const uint32_t &eye_index, const uint32_t &color,
+                                                  LayerRect src_roi) {
+  LayerRect eye_rect = {0, 0, static_cast<float>(display_info_.width),
+                        static_cast<float>(display_info_.height)};
+  if (src_roi == LayerRect{0, 0, 0, 0}) {
+    src_roi = eye_rect;
+  }
+  // Validate and update solidfill roi based on Panel
+  LayerRect dst_roi;
+  int ret = UpdateSolidFillROI(eye_index, src_roi, &dst_roi);
+  if (ret != 0) {
+    return ret;
+  }
+
   Layer *layer = new Layer();
 
-  layer_stack_.flags.single_buffered_layer_present = true;
   layer_stack_.flags.geometry_changed = 1U;
   layer_stack_.needs_validate = true;
-
   layer->flags = {};
   layer->flags.updating = true;
-  layer->flags.single_buffer = true;
   layer->flags.solid_fill = 1;
-  layer->solid_fill_color = 0xff0000ff;
-
-  layer->blending = kBlendingPremultiplied;
+  layer->solid_fill_color = color;
+  layer->blending = kBlendingOpaque;
   layer->plane_alpha = 0xff;
 
-  layer->src_rect.left = 0;
-  layer->src_rect.top = 0;
-  layer->src_rect.right = 1080;
-  layer->src_rect.bottom = 2340;
-  layer->dst_rect.left = 0;
-  layer->dst_rect.top = 0;
-  layer->dst_rect.right = 1080;
-  layer->dst_rect.bottom = 2340;
-
-  layer->input_buffer.width = 1080;
-  layer->input_buffer.height = 2340;
+  layer->src_rect = src_roi;
+  layer->dst_rect = dst_roi;
 
   layer_stack_.layers.push_back(layer);
-
-  error = display_intf_->Prepare(&layer_stack_);
-  if (error != kErrorNone) {
-    DLOGE("Prepare failed. Error = %d", error);
-    return -1;
-  }
-
-  error = display_intf_->Commit(&layer_stack_);
-  if (error != kErrorNone) {
-    DLOGE("Commit failed. Error = %d", error);
-    return -1;
-  }
 
   return 0;
 }
 
+int DisplayComposerImpl::UpdateSolidFillROI(const uint32_t &eye_index, const LayerRect &in_roi,
+                                            LayerRect *out_roi) {
+  LayerRect eye_rect = {0, 0, static_cast<float>(display_info_.width),
+                        static_cast<float>(display_info_.height)};
+  if (!(IsValid(in_roi) && Contains(eye_rect, in_roi))) {
+    DLOGE("Invalid solidfill ROI [l t r b] : [%f %f %f %f]", in_roi.left, in_roi.top,
+                                                             in_roi.right, in_roi.bottom);
+    return -1;
+  }
+
+  uint32_t eye_width = display_info_.width;
+  uint32_t eye_height = display_info_.height;
+  if (display_info_.fsc_panel) {
+    if ((INT(in_roi.left) % display_info_.num_fsc_fields != 0) ||
+        (INT(in_roi.right) % display_info_.num_fsc_fields != 0)) {
+      DLOGE("ROI left and right should be multiple of %d", display_info_.num_fsc_fields);
+      return -1;
+    }
+
+    *out_roi = in_roi;
+  }
+
+  if (eye_index == kEyeRight) {
+    out_roi->left += eye_width;
+    out_roi->right += eye_width;
+  }
+  DLOGI("solid Fill out ROI [l t r b] : [%f %f %f %f]", out_roi->left, out_roi->top,
+                                                        out_roi->right, out_roi->bottom);
+
+  return 0;
+}
+
+int DisplayComposerImpl::ProgramSolidFillContent(const uint32_t &eye_index, const uint32_t &color,
+                                                 const LayerRect &solidfill_roi) {
+  std::lock_guard<std::mutex> lock(disp_hal_mtx_);
+  if (!display_info_.fsc_panel) {
+    DLOGE("Solid Fill Feature not supported");
+    return -1;
+  }
+
+  if (!valid_layer_stack_) {
+    DLOGE("Layerstack is not valid");
+    return -1;
+  }
+
+  for (auto layer : layer_stack_.layers) {
+    if (layer->flags.solid_fill) {
+      DLOGE("SolidFill layer already present");
+      return -1;
+    }
+  }
+
+  int ret = AddSolidFillToLayerStack(eye_index, color, solidfill_roi);
+  if (ret != 0) {
+    return ret;
+  }
+
+  ret = ValidateAndPresent();
+
+  return ret;
+}
+
+int DisplayComposerImpl::RemoveSolidFillContent() {
+  std::lock_guard<std::mutex> lock(disp_hal_mtx_);
+  if (!display_info_.fsc_panel) {
+    DLOGE("Solid Fill Feature not supported");
+    return -1;
+  }
+
+  if (!valid_layer_stack_) {
+    DLOGE("Layerstack is not valid");
+    return -1;
+  }
+
+  bool solidfill_present = false;
+  for (auto it = layer_stack_.layers.begin(); it != layer_stack_.layers.end();) {
+    if ((*it)->flags.solid_fill != 1) {
+      it++;
+      continue;
+    }
+    solidfill_present = true;
+    delete *it;
+    layer_stack_.layers.erase(it);
+  }
+
+  if (!solidfill_present) {
+    DLOGE("SolidFill layer are not found");
+    return -1;
+  }
+
+  int ret = ValidateAndPresent();
+  if (ret != 0) {
+    return ret;
+  }
+
+  return 0;
+}
 
 LayerBufferFormat DisplayComposerImpl::GetSDMFormat(BufferFormat comp_format) {
   switch (comp_format) {

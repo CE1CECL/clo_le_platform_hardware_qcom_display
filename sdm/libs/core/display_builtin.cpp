@@ -693,6 +693,7 @@ DisplayError DisplayBuiltIn::PostCommit(HWLayersInfo *hw_layers_info) {
   HandleQsyncPostCommit();
 
   handle_idle_timeout_ = false;
+  fsc_input_ = false;
 
   return kErrorNone;
 }
@@ -2056,7 +2057,7 @@ DisplayError DisplayBuiltIn::BuildLayerStackStats(LayerStack *layer_stack) {
       hw_layers_info.game_present = true;
     }
     index++;
-    fsc_input_ = layer->input_buffer.planes[0].field != kFieldMax;
+    fsc_input_ |= layer->input_buffer.planes[0].field != kFieldMax;
   }
 
   DLOGI_IF(kTagDisplay, "LayerStack layer_count: %zu, app_layer_count: %d, "
