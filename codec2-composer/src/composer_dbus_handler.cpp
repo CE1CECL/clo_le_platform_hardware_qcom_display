@@ -18,6 +18,7 @@ void DisplayDbusHandler::NotifyCwbDone(int32_t status, const LayerBuffer& buffer
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
   if (!frame_capture_) {
     DLOGW("NotifyCwbDone after destroy");
+    return;
   }
 
   frame_capture_->NotifyCwbDone(status, buffer);
