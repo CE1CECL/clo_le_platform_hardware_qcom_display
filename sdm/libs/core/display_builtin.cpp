@@ -2351,19 +2351,46 @@ DisplayError DisplayBuiltIn::SetAlternateDisplayConfig(uint32_t *alt_config) {
   return error;
 }
 
+DisplayError DisplayBuiltIn::SetBrightnessInternal(const IlluminationConfig &config) {
+  if (!((config.r_value == config.g_value) && (config.g_value == config.b_value))) {
+    DLOGE("All brightness values are not equal");
+    return kErrorNotSupported;
+  }
+
+  if (config.r_value > kMaxIllumination) {
+    DLOGE("Invalid illumination value");
+    return kErrorUndefined;
+  }
+
+  float brightness = (config.r_value == 0) ? -1.0 :
+                      static_cast<float>(config.r_value) / kMaxIllumination;
+  DisplayError error = SetPanelBrightness(brightness);
+  if (error != kErrorNone) {
+    DLOGW("SetBrightness failed with error %d", error);
+    return error;
+  }
+
+  return kErrorNone;
+}
+
 DisplayError DisplayBuiltIn::SetIllumination(uint32_t eye, const IlluminationConfig &config) {
   ClientLock lock(disp_mutex_);
   IlluminationConfig out_config;
   IlluminationConfig &cached_config = (eye == kEyeLeft) ? left_illum_data_ : right_illum_data_;
   cached_config = config;
   bool is_led_driver_up = false;
-  hw_intf_->IsLedDriverUp(&is_led_driver_up);
+  DisplayError error = hw_intf_->IsLedDriverUp(&is_led_driver_up);
+  if (error == kErrorFileDescriptor) {
+    // illumination nodes does not exist set brightness
+    return SetBrightnessInternal(config);
+  }
+
   if (!is_led_driver_up) {
-    DLOGV_IF(kTagDisplay, "LED driver is not up, Nodes will be programeed on power on event");
+    DLOGV_IF(kTagDisplay, "LED driver is not up, Nodes will be programed on power on event");
     return kErrorNone;
   }
 
-  DisplayError error = comp_manager_->GetIllumination(eye, config, &out_config);
+  error = comp_manager_->GetAdjustedIllumination(eye, config, &out_config);
   if (error != kErrorNone) {
     DLOGW("Failed to get illumination");
     return error;
