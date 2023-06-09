@@ -43,6 +43,9 @@ class DisplayComposerImpl : public DisplayComposer, public DisplayHalBufferAlloc
   int SetIllumination(const IlluminationParams &config) override;
   int SetPowerMode(const PowerMode &mode) override;
   int GetDisplayInfo(DisplayInfo *displayInfo) override;
+  int ProgramSolidFillContent(const uint32_t &eye_index, const uint32_t &color,
+                              const LayerRect &solidfill_roi);
+  int RemoveSolidFillContent();
 
   // DisplayEventHandler virtual functions
   void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
@@ -60,12 +63,15 @@ class DisplayComposerImpl : public DisplayComposer, public DisplayHalBufferAlloc
   int DisplayInit();
   int BuildLayerStack(const std::vector<ComposerBuffer> &buffers);
   void ClearLayerStack();
-  int PrepareAndCommitSolidFill();
+  int UpdateSolidFillROI(const uint32_t &eye_index, const LayerRect &in_roi, LayerRect *out_roi);
+  int AddSolidFillToLayerStack(const uint32_t &eye_index, const uint32_t &color,
+                               LayerRect solidfill_roi);
   bool IsVideo(const LayerBufferFormat& format);
   void HandlePanelDead();
   void HandleRefresh();
   int DisplayDeInit();
   void GetLayerBuffer(const ComposerBuffer &buffer, LayerBuffer *input_buffer);
+  int ValidateAndPresent();
 
   static DisplayComposerImpl *display_hal_;
   CoreInterface *core_intf_ = nullptr;
