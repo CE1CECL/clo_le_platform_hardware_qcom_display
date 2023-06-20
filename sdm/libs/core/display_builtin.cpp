@@ -694,6 +694,7 @@ DisplayError DisplayBuiltIn::PostCommit(HWLayersInfo *hw_layers_info) {
 
   handle_idle_timeout_ = false;
   fsc_input_ = false;
+  disp_layer_stack_.info.qos_data.pipe_list_fsc_info.clear();
 
   return kErrorNone;
 }
