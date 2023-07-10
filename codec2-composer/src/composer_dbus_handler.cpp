@@ -246,9 +246,15 @@ int DisplayDbusHandler::ParseSolidFillArg(const std::vector<char *> &input_data,
 
 int DisplayDbusHandler::HandleSolidFill(const std::vector<char *> &data) {
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
+  DisplayComposerImpl *comp_impl = DisplayComposerImpl::GetInstance();
+  if (!comp_impl) {
+    DLOGE("Failed to get composer impl instance");
+    return -1;
+  }
+
   if (data.size() == 0) {
     // Remove the solidfill layers
-    return DisplayComposerImpl::GetInstance()->RemoveSolidFillContent();
+    return comp_impl->RemoveSolidFillContent();
   }
 
   uint32_t eye_index;
@@ -258,8 +264,7 @@ int DisplayDbusHandler::HandleSolidFill(const std::vector<char *> &data) {
   if (ret != 0) {
     return ret;
   }
-  ret = DisplayComposerImpl::GetInstance()->ProgramSolidFillContent(eye_index, color,
-                                                                    solidfill_roi);
+  ret = comp_impl->ProgramSolidFillContent(eye_index, color, solidfill_roi);
 
   return ret;
 }
