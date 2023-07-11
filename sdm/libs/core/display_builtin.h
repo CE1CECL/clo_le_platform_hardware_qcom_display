@@ -243,6 +243,7 @@ class DisplayBuiltIn : public DisplayBase, HWEventHandler, DppsPropIntf {
   void PollLedDriver();
   void UpdateCalibration(DisplayState state);
   DisplayError SetDRMMaster();
+  DisplayError SetBrightnessInternal(const IlluminationConfig &config);
 
   const uint32_t kPuTimeOutMs = 1000;
   static const uint32_t kMaxIllumination = 1023;

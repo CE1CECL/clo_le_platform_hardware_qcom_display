@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -150,8 +150,8 @@ class CompManager : public CwbCallback {
   void NeedsValidate(Handle display_ctx, bool *needs_validate);
   DisplayError SetBacklightLevel(Handle display_ctx, const uint32_t &backlight_level);
   DisplayError GetHDR10PlusCapability(bool *hdr_plus_support);
-  DisplayError GetIllumination(uint32_t eye, const IlluminationConfig &in_config,
-                               IlluminationConfig *out_config);
+  DisplayError GetAdjustedIllumination(uint32_t eye, const IlluminationConfig &in_config,
+                                       IlluminationConfig *out_config);
   DisplayError GetPixelShiftData(std::vector<PixelShiftConfig> *pixel_shift_config);
   DisplayError CaptureCwb(Handle display_ctx, const LayerBuffer &buffer, const CwbConfig &config);
   bool HandleCwbTeardown(Handle display_ctx);

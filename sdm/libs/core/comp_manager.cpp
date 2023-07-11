@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -874,8 +874,9 @@ DisplayError CompManager::SetBacklightLevel(Handle display_ctx,
                                   backlight_level);
 }
 
-DisplayError CompManager::GetIllumination(uint32_t eye, const IlluminationConfig &in_config,
-                                          IlluminationConfig *out_config) {
+DisplayError CompManager::GetAdjustedIllumination(uint32_t eye,
+                                                  const IlluminationConfig &in_config,
+                                                  IlluminationConfig *out_config) {
   std::lock_guard<std::recursive_mutex> obj(comp_mgr_mutex_);
   resource_intf_->Perform(ResourceInterface::kCmdGetEyeIlluminance, eye, in_config, out_config);
 
