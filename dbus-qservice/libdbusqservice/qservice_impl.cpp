@@ -168,5 +168,4 @@ int DbusQserviceImpl::StartDbusServer() {
 void DbusQserviceImpl::LogDbusError(char *str) {
   DLOGE("%s: %s\n", str, dbus_error.message);
   dbus_error_free(&dbus_error);
-  exit(1);
 }

@@ -43,7 +43,9 @@ int DisplayDbusHandler::Init() {
 
 int DisplayDbusHandler::DeInit() {
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
-  frame_capture_->SetSessionType(kSessionNone);
+  if(frame_capture_) {
+    frame_capture_->SetSessionType(kSessionNone);
+  }
   // For Multi session should destroy the session to destroy allocated buffer
   // Destroy will ensure the fcm dump of current session
   FrameCaptureIntf::Destroy(frame_capture_);
@@ -55,7 +57,9 @@ int DisplayDbusHandler::DeInit() {
 void DisplayDbusHandler::SetFCMSessionType(bool is_secure) {
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
   SessionType type = is_secure ? kSessionSecure : kSessionNonSecure;
-  frame_capture_->SetSessionType(type);
+  if(frame_capture_) {
+    frame_capture_->SetSessionType(type);
+  }
 }
 
 int DisplayDbusHandler::ParseIlluminationArg(std::vector<char *> input_data, uint32_t *eye_index,
