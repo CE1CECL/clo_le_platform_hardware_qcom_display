@@ -531,6 +531,9 @@ void DRMConnector::ParseCapabilities(uint64_t blob_id, DRMConnectorInfo *info) {
   }
 
   char *fmt_str = new char[blob->length + 1];
+  if (fmt_str == NULL) {
+    return;
+  }
   memcpy (fmt_str, blob->data, blob->length);
   fmt_str[blob->length] = '\0';
   stringstream stream(fmt_str);
@@ -619,6 +622,9 @@ void DRMConnector::ParseModeProperties(uint64_t blob_id, DRMConnectorInfo *info)
   }
 
   char *fmt_str = new char[blob->length + 1];
+  if (fmt_str == NULL) {
+    return;
+  }
   memcpy (fmt_str, blob->data, blob->length);
   fmt_str[blob->length] = '\0';
   stringstream stream(fmt_str);
