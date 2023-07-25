@@ -46,6 +46,8 @@ class DisplayComposerImpl : public DisplayComposer, public DisplayHalBufferAlloc
   int ProgramSolidFillContent(const uint32_t &eye_index, const uint32_t &color,
                               const LayerRect &solidfill_roi);
   int RemoveSolidFillContent();
+  int SetColorModeWithRenderIntent(struct ColorMode mode) override;
+  int GetColorModes(uint32_t *out_num_modes, struct ColorMode *out_modes) override;
 
   // DisplayEventHandler virtual functions
   void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
@@ -72,6 +74,9 @@ class DisplayComposerImpl : public DisplayComposer, public DisplayHalBufferAlloc
   int DisplayDeInit();
   void GetLayerBuffer(const ComposerBuffer &buffer, LayerBuffer *input_buffer);
   int ValidateAndPresent();
+  void PopulateColorModes();
+  int GetStcColorModeFromMap(const ColorMode &mode, snapdragoncolor::ColorMode *out_mode);
+  int ApplyCurrentColorModeWithRenderIntent();
 
   static DisplayComposerImpl *display_hal_;
   CoreInterface *core_intf_ = nullptr;
@@ -90,6 +95,13 @@ class DisplayComposerImpl : public DisplayComposer, public DisplayHalBufferAlloc
   bool capabilies_loaded_ = false;
   std::mutex disp_hal_mtx_;
   std::condition_variable cv_valid_stack_;
+
+  bool apply_mode_ = false;
+  ColorMode current_mode_ = {};
+  snapdragoncolor::ColorModeList stc_mode_list_ = {};
+  typedef std::map<RenderIntent, snapdragoncolor::ColorMode> RenderIntentMap;
+  typedef std::map<GammaTransfer, RenderIntentMap> TransferMap;
+  std::map<ColorPrimaries, TransferMap> color_mode_map_ = {};
 };
 
 };  // namespace sdm

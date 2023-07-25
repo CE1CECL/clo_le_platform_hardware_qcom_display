@@ -80,6 +80,16 @@ int DisplayComposerImpl::DisplayInit() {
     DLOGE("Failed to set draw method");
   }
 
+  error = display_intf_->GetStcColorModes(&stc_mode_list_);
+  if (error != kErrorNone) {
+    DLOGW("Failed to get Stc color modes, error %d", error);
+    stc_mode_list_.list.clear();
+  } else {
+    DLOGI("Stc mode count %d", stc_mode_list_.list.size());
+  }
+
+  PopulateColorModes();
+
   dbus_handler_ = new DisplayDbusHandler(display_intf_, this, this);
   if (!dbus_handler_) {
     DisplayDeInit();
@@ -109,7 +119,7 @@ void DisplayComposerImpl::HandleRefresh() {
       }
 
       clock_t begin_time = clock();
-      DisplayError error = kErrorNone;
+      int error = kErrorNone;
       layer_stack_ = prev_layer_stack_;
       // Clear geometry changed flag.
       layer_stack_.flags.geometry_changed = false;
@@ -118,6 +128,10 @@ void DisplayComposerImpl::HandleRefresh() {
         layer->geometry_changes = GeometryChanges::kNone;
       }
 
+      error = ApplyCurrentColorModeWithRenderIntent();
+      if (error) {
+        DLOGW("Failed to ApplyCurrentColorModeWithRenderIntent. Error = %d", error);
+      }
       error = display_intf_->CommitOrPrepare(&layer_stack_);
       if (error == kErrorNeedsCommit) {
         DLOGW("Fall back to 2 pass approach");
@@ -622,6 +636,132 @@ int DisplayComposerImpl::Start() {
                                 });
   }
 
+  LOG_EXIT();
+  return 0;
+}
+
+void DisplayComposerImpl::PopulateColorModes() {
+  for (uint32_t i = 0; i < stc_mode_list_.list.size(); i++) {
+    snapdragoncolor::ColorMode stc_mode = stc_mode_list_.list[i];
+    ColorPrimaries gamut = static_cast<ColorPrimaries>(stc_mode.gamut);
+    GammaTransfer gamma = static_cast<GammaTransfer>(stc_mode.gamma);
+    RenderIntent intent = static_cast<RenderIntent>(stc_mode.intent);
+    color_mode_map_[gamut][gamma][intent] = stc_mode;
+  }
+}
+
+int DisplayComposerImpl::SetColorModeWithRenderIntent(struct ColorMode mode) {
+  LOG_ENTRY();
+  std::lock_guard<std::mutex> lock(disp_hal_mtx_);
+  if (mode.gamut < ColorPrimaries_BT709_5 || mode.gamut >= ColorPrimaries_Max) {
+    DLOGE("Invalid color primaries %d", mode.gamut);
+    return -EINVAL;
+  }
+
+  if (mode.gamma < Transfer_sRGB || mode.gamma >= Transfer_Max) {
+    DLOGE("Invalid gamma transfer %d", mode.gamma);
+    return -EINVAL;
+  }
+
+  if (mode.intent >= kRenderIntentMaxRenderIntent ) {
+    DLOGE("Invalid intent  %d", mode.intent);
+    return -EINVAL;
+  }
+
+  if (current_mode_.gamut == mode.gamut && current_mode_.gamma == mode.gamma &&
+      current_mode_.intent == mode.intent) {
+    return 0;
+  }
+
+  current_mode_ = mode;
+  apply_mode_ = true;
+  Refresh();
+  LOG_EXIT();
+  return 0;
+}
+
+int DisplayComposerImpl::GetColorModes(uint32_t *out_num_modes, struct ColorMode *out_modes) {
+  LOG_ENTRY();
+  if (!out_num_modes || !out_modes) {
+    DLOGE("Invalid parameters");
+    return -EINVAL;
+  }
+
+  auto it = stc_mode_list_.list.begin();
+  *out_num_modes = std::min(*out_num_modes, UINT32(stc_mode_list_.list.size()));
+  ColorMode mode = {};
+  for (uint32_t i = 0; i < *out_num_modes; it++, i++) {
+    mode.gamut = static_cast<ColorPrimaries>(it->gamut);
+    mode.gamma = static_cast<GammaTransfer>(it->gamma);
+    mode.intent = static_cast<RenderIntent>(it->intent);
+    out_modes[i] = mode;
+  }
+  LOG_EXIT();
+  return 0;
+}
+
+int DisplayComposerImpl::GetStcColorModeFromMap(const ColorMode &mode,
+                                                  snapdragoncolor::ColorMode *out_mode) {
+  if (!out_mode) {
+    DLOGE("Invalid parameter, out_mode is NULL");
+    return -EINVAL;
+  }
+
+  if (color_mode_map_.find(mode.gamut) == color_mode_map_.end()) {
+    DLOGE("Color Primary %d is not supported", mode.gamut);
+    return -ENOTSUP;
+  }
+
+  if (color_mode_map_[mode.gamut].find(mode.gamma) == color_mode_map_[mode.gamut].end()) {
+    DLOGE("Gamma Transfer %d is not supported", mode.gamma);
+    return -ENOTSUP;
+  }
+
+  auto iter = color_mode_map_[mode.gamut][mode.gamma].find(mode.intent);
+  if (iter != color_mode_map_[mode.gamut][mode.gamma].end()) {
+    // Found the mode
+    *out_mode = iter->second;
+    return 0;
+  }
+
+  DLOGW("Can't find color mode gamut %d gamma %d intent %d", mode.gamut, mode.gamma, mode.intent);
+
+  return -ENOTSUP;
+}
+
+int DisplayComposerImpl::ApplyCurrentColorModeWithRenderIntent() {
+  LOG_ENTRY();
+  CHECK_DISP_INTF_INST();
+
+  if (stc_mode_list_.list.size() < 1) {
+    return 0;
+  }
+
+  if (!apply_mode_) {
+    return 0;
+  }
+
+  snapdragoncolor::ColorMode mode;
+  int ret = GetStcColorModeFromMap(current_mode_, &mode);
+  if (ret) {
+    DLOGW("Cannot find mode for current_color_mode_ gamut %d gamma %d intent %d ",
+           current_mode_.gamut, current_mode_.gamma, current_mode_.intent);
+    return 0;
+  }
+
+  DLOGI("Applying Stc mode (gamut %d gamma %d intent %d hw_assets.size %d)",
+        mode.gamut, mode.gamma, mode.intent, mode.hw_assets.size());
+  DisplayError error = display_intf_->SetStcColorMode(mode);
+  if (error != kErrorNone) {
+    DLOGE("Failed to apply Stc color mode: gamut %d gamma %d intent %d err %d",
+        mode.gamut, mode.gamma, mode.intent, error);
+    return 0;
+  }
+
+  apply_mode_ = false;
+
+  DLOGV_IF(kTagQDCM, "Successfully applied mode gamut = %d, gamma = %d, intent = %d",
+           current_mode_.gamut, current_mode_.gamma, current_mode_.intent);
   LOG_EXIT();
   return 0;
 }
