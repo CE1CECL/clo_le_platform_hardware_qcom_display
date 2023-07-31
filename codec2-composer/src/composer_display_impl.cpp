@@ -425,7 +425,7 @@ int DisplayComposerImpl::RemoveSolidFillContent() {
     }
     solidfill_present = true;
     delete *it;
-    layer_stack_.layers.erase(it);
+    it = layer_stack_.layers.erase(it);
   }
 
   if (!solidfill_present) {

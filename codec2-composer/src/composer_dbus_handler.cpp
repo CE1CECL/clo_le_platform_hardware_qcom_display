@@ -43,7 +43,9 @@ int DisplayDbusHandler::Init() {
 
 int DisplayDbusHandler::DeInit() {
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
-  frame_capture_->SetSessionType(kSessionNone);
+  if(frame_capture_) {
+    frame_capture_->SetSessionType(kSessionNone);
+  }
   // For Multi session should destroy the session to destroy allocated buffer
   // Destroy will ensure the fcm dump of current session
   FrameCaptureIntf::Destroy(frame_capture_);
@@ -55,7 +57,9 @@ int DisplayDbusHandler::DeInit() {
 void DisplayDbusHandler::SetFCMSessionType(bool is_secure) {
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
   SessionType type = is_secure ? kSessionSecure : kSessionNonSecure;
-  frame_capture_->SetSessionType(type);
+  if(frame_capture_) {
+    frame_capture_->SetSessionType(type);
+  }
 }
 
 int DisplayDbusHandler::ParseIlluminationArg(std::vector<char *> input_data, uint32_t *eye_index,
@@ -242,9 +246,15 @@ int DisplayDbusHandler::ParseSolidFillArg(const std::vector<char *> &input_data,
 
 int DisplayDbusHandler::HandleSolidFill(const std::vector<char *> &data) {
   std::lock_guard<std::recursive_mutex> obj(dbus_handler_mutex_);
+  DisplayComposerImpl *comp_impl = DisplayComposerImpl::GetInstance();
+  if (!comp_impl) {
+    DLOGE("Failed to get composer impl instance");
+    return -1;
+  }
+
   if (data.size() == 0) {
     // Remove the solidfill layers
-    return DisplayComposerImpl::GetInstance()->RemoveSolidFillContent();
+    return comp_impl->RemoveSolidFillContent();
   }
 
   uint32_t eye_index;
@@ -254,8 +264,7 @@ int DisplayDbusHandler::HandleSolidFill(const std::vector<char *> &data) {
   if (ret != 0) {
     return ret;
   }
-  ret = DisplayComposerImpl::GetInstance()->ProgramSolidFillContent(eye_index, color,
-                                                                    solidfill_roi);
+  ret = comp_impl->ProgramSolidFillContent(eye_index, color, solidfill_roi);
 
   return ret;
 }
