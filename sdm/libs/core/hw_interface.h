@@ -123,6 +123,7 @@ class HWInterface {
   virtual DisplayError TeardownConcurrentWriteback(void) = 0;
   virtual DisplayError GetDisplayIdentificationData(uint8_t *out_port, uint32_t *out_data_size,
                                                     uint8_t *out_data) = 0;
+  virtual void FlushConcurrentWriteback() = 0;
 
  protected:
   virtual ~HWInterface() { }

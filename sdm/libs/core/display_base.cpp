@@ -446,6 +446,10 @@ DisplayError DisplayBase::Flush(LayerStack *layer_stack) {
   return error;
 }
 
+void DisplayBase::FlushConcurrentWriteback() {
+  hw_intf_->FlushConcurrentWriteback();
+}
+
 DisplayError DisplayBase::GetDisplayState(DisplayState *state) {
   lock_guard<recursive_mutex> obj(recursive_mutex_);
   if (!state) {

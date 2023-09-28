@@ -861,6 +861,13 @@ class DisplayInterface {
   */
   virtual bool CanSkipValidate() = 0;
 
+ /*! @brief Method to flush CWB
+
+    @return \link void \endlink
+  */
+  virtual void FlushConcurrentWriteback() = 0;
+
+
  protected:
   virtual ~DisplayInterface() { }
 };

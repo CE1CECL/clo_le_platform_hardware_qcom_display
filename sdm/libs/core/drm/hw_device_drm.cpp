@@ -1567,15 +1567,18 @@ DisplayError HWDeviceDRM::AtomicCommit(HWLayers *hw_layers) {
 }
 
 DisplayError HWDeviceDRM::Flush(HWLayers *hw_layers) {
+  HWLayersInfo &hw_layer_info = hw_layers->info;
   ClearSolidfillStages();
   SetFullROI();
+  SetupConcurrentWriteback(hw_layer_info, false);
   int ret = NullCommit(secure_display_active_ /* synchronous */, false /* retain_planes*/);
+  PostCommitConcurrentWriteback(hw_layer_info.stack->output_buffer);
+
   if (ret) {
     DLOGE("failed with error %d", ret);
     return kErrorHardware;
-  }
-
-  return kErrorNone;
+  } else
+    return kErrorNone;
 }
 
 void HWDeviceDRM::SetBlending(const LayerBlending &source, DRMBlendType *target) {
@@ -2203,7 +2206,8 @@ void HWDeviceDRM::SetupConcurrentWriteback(const HWLayersInfo &hw_layer_info, bo
     cwb_config_.cwb_disp_id = display_id_;
   }
 
-  bool setup_modes = enable && !cwb_config_.enabled && validate;
+  //Modes can be setup in prepare or commit path.
+  bool setup_modes = enable && !cwb_config_.enabled;
   if (setup_modes && (SetupConcurrentWritebackModes() == kErrorNone)) {
     cwb_config_.enabled = true;
   }
