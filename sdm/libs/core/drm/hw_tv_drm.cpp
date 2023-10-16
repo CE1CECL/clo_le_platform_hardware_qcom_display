@@ -27,6 +27,42 @@
 * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+/*
+ *  Changes from Qualcomm Innovation Center are provided under the following license:
+ *
+ *  Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ *
+ *  Redistribution and use in source and binary forms, with or without
+ *  modification, are permitted (subject to the limitations in the
+ *  disclaimer below) provided that the following conditions are met:
+ *
+ *      * Redistributions of source code must retain the above copyright
+ *        notice, this list of conditions and the following disclaimer.
+ *
+ *      * Redistributions in binary form must reproduce the above
+ *        copyright notice, this list of conditions and the following
+ *        disclaimer in the documentation and/or other materials provided
+ *        with the distribution.
+ *
+ *      * Neither the name of Qualcomm Innovation Center, Inc. nor the names of its
+ *        contributors may be used to endorse or promote products derived
+ *        from this software without specific prior written permission.
+ *
+ *  NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE
+ *  GRANTED BY THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT
+ *  HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED
+ *   WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ *  MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+ *  IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ *  ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+ *  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+ *  GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+ *  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+ *  IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+ *  OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ *  IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+
 #include "hw_tv_drm.h"
 #include <math.h>
 #include <sys/time.h>
@@ -74,8 +110,9 @@ using sde_drm::DRMColorspace;
 
 namespace sdm {
 
-static uint64_t timeval_to_ms(const struct timeval &tv) {
-  return (UINT64(tv.tv_sec) * 1000ull + UINT64(tv.tv_usec) / 1000ull);
+static uint64_t timeval_diff(std::chrono::time_point<SteadyClock> &start,
+                             std::chrono::time_point<SteadyClock> &end) {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
 }
 
 static int32_t GetEOTF(const GammaTransfer &transfer) {
@@ -354,7 +391,7 @@ DisplayError HWTVDRM::UpdateHDRMetaData(HWLayers *hw_layers) {
     hdr_metadata_.hdr_state = HDR_ENABLE;
     reset_hdr_flag_ = true;
     in_multiset_ = false;
-    gettimeofday(&hdr_reset_start_, NULL);
+    hdr_reset_start_ = SteadyClock::now();
 
     drm_atomic_intf_->Perform(DRMOps::CONNECTOR_SET_HDR_METADATA, token_.conn_id, &hdr_metadata_);
     DumpHDRMetaData(hdr_op);
@@ -364,10 +401,8 @@ DisplayError HWTVDRM::UpdateHDRMetaData(HWLayers *hw_layers) {
     // playback. This timer calculates the 2 sec window after playback stops to stop sending HDR
     // metadata. This will be replaced with an idle timer implementation in the future.
     if (reset_hdr_flag_) {
-      gettimeofday(&hdr_reset_end_, NULL);
-      const uint64_t hdr_reset_start_ms = timeval_to_ms(hdr_reset_start_);
-      const uint64_t hdr_reset_end_ms = timeval_to_ms(hdr_reset_end_);
-      const uint64_t hdr_reset_duration_ms = hdr_reset_end_ms - hdr_reset_start_ms;
+      hdr_reset_end_ = SteadyClock::now();
+      const uint64_t hdr_reset_duration_ms = timeval_diff(hdr_reset_start_, hdr_reset_end_);
 
       if (hdr_reset_duration_ms >= UINT64(MIN_HDR_RESET_WAITTIME) * 1000ull) {
         memset(&hdr_metadata_, 0, sizeof(hdr_metadata_));
