@@ -592,6 +592,42 @@ int DisplayComposerImpl::SetIllumination(const IlluminationParams &config) {
   return 0;
 }
 
+int DisplayComposerImpl::GetIllumination(IlluminationInfo *config) {
+  LOG_ENTRY();
+  std::lock_guard<std::mutex> lock(disp_hal_mtx_);
+  CHECK_DISP_INTF_INST();
+
+  IlluminationConfig left_eye, right_eye;
+  DisplayError error = display_intf_->GetIllumination(kEyeLeft, &left_eye);
+  if (error != kErrorNone) {
+    DLOGE("GetIllumination failed for left eye. Error = %d", error);
+    return -1;
+  }
+  config->left_eye.eye_index = kEyeLeft;
+  config->left_eye.r_value = left_eye.r_value;
+  config->left_eye.g_value = left_eye.g_value;
+  config->left_eye.b_value = left_eye.b_value;
+
+  error = display_intf_->GetIllumination(kEyeRight, &right_eye);
+  if (error != kErrorNone) {
+    DLOGE("GetIllumination failed for right eye. Error = %d", error);
+    return -1;
+  }
+  config->right_eye.eye_index = kEyeRight;
+  config->right_eye.r_value = right_eye.r_value;
+  config->right_eye.g_value = right_eye.g_value;
+  config->right_eye.b_value = right_eye.b_value;
+
+  DLOGI_IF(kTagDisplay,"DisplayIllumnation: Eye:%d Illumination [R G B]:[%d %d %d] "
+           "Eye:%d Illumination [R G B]:[%d %d %d]",config->left_eye.eye_index,
+           config->left_eye.r_value, config->left_eye.g_value, config->left_eye.b_value,
+           config->right_eye.eye_index, config->right_eye.r_value,config->right_eye.g_value,
+           config->right_eye.b_value);
+
+  LOG_EXIT();
+  return 0;
+}
+
 int DisplayComposerImpl::DisplayDeInit() {
   LOG_ENTRY();
   CHECK_DISP_INTF_INST();

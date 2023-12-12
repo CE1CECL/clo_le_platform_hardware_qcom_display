@@ -48,7 +48,7 @@ class DisplayComposerImpl : public DisplayComposer, public DisplayHalBufferAlloc
   int RemoveSolidFillContent();
   int SetColorModeWithRenderIntent(struct ColorMode mode) override;
   int GetColorModes(uint32_t *out_num_modes, struct ColorMode *out_modes) override;
-
+  int GetIllumination(IlluminationInfo *config) override;
   // DisplayEventHandler virtual functions
   void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
   MAKE_NO_OP(VSync(const DisplayEventVSync &))

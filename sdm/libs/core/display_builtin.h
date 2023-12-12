@@ -183,7 +183,7 @@ class DisplayBuiltIn : public DisplayBase, HWEventHandler, DppsPropIntf {
   DisplayError PrePrepare(LayerStack *layer_stack) override;
   DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) override;
   DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) override;
-
+  DisplayError GetIllumination(uint32_t eye, IlluminationConfig *config) override;
   // Implement the HWEventHandlers
   DisplayError VSync(int64_t timestamp) override;
   DisplayError Blank(bool blank) override { return kErrorNone; }
@@ -243,10 +243,12 @@ class DisplayBuiltIn : public DisplayBase, HWEventHandler, DppsPropIntf {
   void PollLedDriver();
   void UpdateCalibration(DisplayState state);
   DisplayError SetDRMMaster();
+  DisplayError GetBrightnessInternal(IlluminationConfig *config);
   DisplayError SetBrightnessInternal(const IlluminationConfig &config);
 
   const uint32_t kPuTimeOutMs = 1000;
   static const uint32_t kMaxIllumination = 1023;
+  static const uint32_t kMaxBrightness = 255;
   static const uint32_t kEyeLeft = 0;
   static const uint32_t kEyeRight = 1;
   std::vector<HWEvent> event_list_;
@@ -298,6 +300,8 @@ class DisplayBuiltIn : public DisplayBase, HWEventHandler, DppsPropIntf {
   IlluminationConfig left_illum_data_;
   IlluminationConfig right_illum_data_;
   std::future<void> calibration_future_;
+  float left_eye_level_remainder[3] = {0.0f, 0.0f, 0.0f};
+  float right_eye_level_remainder[3] = {0.0f, 0.0f, 0.0f};
 };
 
 }  // namespace sdm

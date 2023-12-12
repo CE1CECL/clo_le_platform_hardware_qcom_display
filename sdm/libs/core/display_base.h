@@ -261,6 +261,9 @@ class DisplayBase : public DisplayInterface, public CompManagerEventHandler {
   virtual void NotifyCwbDone(int32_t status, const LayerBuffer& buffer);
   virtual void Refresh();
   virtual bool HandleCwbTeardown();
+  virtual DisplayError GetIllumination(uint32_t eye, IlluminationConfig *config) {
+    return kErrorNotSupported;
+  }
 
  protected:
   struct DisplayMutex {

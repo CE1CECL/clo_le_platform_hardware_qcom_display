@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022 - 2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -1279,6 +1279,15 @@ class DisplayInterface {
     @return \link DisplayError \endlink
   */
   virtual bool HandleCwbTeardown() = 0;
+
+  /*! @brief Method to query illuminance of the builtin display.
+
+    @param[in] eye value denotes the left(eye = 0) and right(eye = 1) eye.
+    @param[out] config has the configuration of the builtin display illumination.
+
+    @return \link DisplayError \endlink
+  */
+  virtual DisplayError GetIllumination(uint32_t eye, IlluminationConfig *config) = 0;
 
  protected:
   virtual ~DisplayInterface() { }

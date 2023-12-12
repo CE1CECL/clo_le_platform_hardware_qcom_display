@@ -97,6 +97,11 @@ struct IlluminationParams {
   uint32_t b_value;
 };
 
+struct IlluminationInfo {
+  IlluminationParams left_eye;
+  IlluminationParams right_eye;
+};
+
 struct BufferPlane {
   int32_t fd = -1;
   uint32_t offset = 0;
@@ -171,6 +176,8 @@ class DisplayComposer {
     @return Returns 0 on success otherwise errno
   */
   virtual int GetColorModes(uint32_t *out_num_modes, struct ColorMode *out_modes) = 0;
+  // Gets Panel Illumination
+  virtual int GetIllumination(IlluminationInfo *config) = 0;
 };
 
 };  // namespace sdm

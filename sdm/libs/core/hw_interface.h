@@ -25,7 +25,7 @@
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -185,6 +185,7 @@ class HWInterface {
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config) = 0;
   virtual DisplayError GetQsyncFps(uint32_t *qsync_fps) = 0;
   virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config) = 0;
+  virtual DisplayError GetIllumination(uint32_t eye, IlluminationConfig *config) = 0;
   virtual DisplayError SetPixelShift(uint32_t eye, const PixelShiftConfig &config) = 0;
   virtual bool IsSplashPresent(const std::vector<HWPipeCaps> &hw_pipes) = 0;
   virtual DisplayError IsLedDriverUp(bool *is_led_driver_up) = 0;

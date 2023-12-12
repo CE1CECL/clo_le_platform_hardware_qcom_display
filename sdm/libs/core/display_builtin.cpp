@@ -2352,6 +2352,20 @@ DisplayError DisplayBuiltIn::SetAlternateDisplayConfig(uint32_t *alt_config) {
   return error;
 }
 
+DisplayError DisplayBuiltIn::GetBrightnessInternal(IlluminationConfig *config) {
+  int level = 0;
+  DisplayError error = hw_intf_->GetPanelBrightness(&level);
+
+  if (error != kErrorNone) {
+    DLOGW("GetBrightness failed with error %d", error);
+    return error;
+  }
+
+  config->r_value = config->g_value = config->b_value = level;
+
+  return error;
+}
+
 DisplayError DisplayBuiltIn::SetBrightnessInternal(const IlluminationConfig &config) {
   if (!((config.r_value == config.g_value) && (config.g_value == config.b_value))) {
     DLOGE("All brightness values are not equal");
@@ -2374,11 +2388,43 @@ DisplayError DisplayBuiltIn::SetBrightnessInternal(const IlluminationConfig &con
   return kErrorNone;
 }
 
+DisplayError DisplayBuiltIn::GetIllumination(uint32_t eye, IlluminationConfig *config) {
+  ClientLock lock(disp_mutex_);
+  bool is_led_driver_up = false;
+
+  DisplayError error = hw_intf_->IsLedDriverUp(&is_led_driver_up);
+  if (error == kErrorFileDescriptor) {
+    // illumination nodes does not exist set brightness
+    return GetBrightnessInternal(config);
+  }
+
+  error = hw_intf_->GetIllumination(eye, config);
+  if (error != kErrorNone) {
+    DLOGW("Failed to set illumination");
+    return error;
+  }
+  // User brightness range 0-1023 but panel supported range 0-255 so adjust them i.e 1024/256.
+  float illumination_adjust_factor = FLOAT(kMaxIllumination + 1) / (kMaxBrightness + 1);
+  if (eye == kEyeLeft) {
+    config->r_value = config->r_value * illumination_adjust_factor + left_eye_level_remainder[0];
+    config->g_value = config->g_value * illumination_adjust_factor + left_eye_level_remainder[1];
+    config->b_value = config->b_value * illumination_adjust_factor + left_eye_level_remainder[2];
+  }
+  else {
+    config->r_value = config->r_value * illumination_adjust_factor + right_eye_level_remainder[0];
+    config->g_value = config->g_value * illumination_adjust_factor + right_eye_level_remainder[1];
+    config->b_value = config->b_value * illumination_adjust_factor + right_eye_level_remainder[2];
+  }
+
+  return kErrorNone;
+}
+
 DisplayError DisplayBuiltIn::SetIllumination(uint32_t eye, const IlluminationConfig &config) {
   ClientLock lock(disp_mutex_);
   IlluminationConfig out_config;
   IlluminationConfig &cached_config = (eye == kEyeLeft) ? left_illum_data_ : right_illum_data_;
   cached_config = config;
+  float illumination_adjust_factor = FLOAT(kMaxIllumination + 1) / (kMaxBrightness + 1);
   bool is_led_driver_up = false;
   DisplayError error = hw_intf_->IsLedDriverUp(&is_led_driver_up);
   if (error == kErrorFileDescriptor) {
@@ -2395,6 +2441,17 @@ DisplayError DisplayBuiltIn::SetIllumination(uint32_t eye, const IlluminationCon
   if (error != kErrorNone) {
     DLOGW("Failed to get illumination");
     return error;
+  }
+
+  if (eye == kEyeLeft) {
+    left_eye_level_remainder[0] = config.r_value - out_config.r_value * illumination_adjust_factor;
+    left_eye_level_remainder[1] = config.g_value - out_config.g_value * illumination_adjust_factor;
+    left_eye_level_remainder[2] = config.b_value - out_config.b_value * illumination_adjust_factor;
+  }
+  else {
+    right_eye_level_remainder[0] = config.r_value - out_config.r_value * illumination_adjust_factor;
+    right_eye_level_remainder[1] = config.g_value - out_config.g_value * illumination_adjust_factor;
+    right_eye_level_remainder[2] = config.b_value - out_config.b_value * illumination_adjust_factor;
   }
 
   error = hw_intf_->SetIllumination(eye, out_config);

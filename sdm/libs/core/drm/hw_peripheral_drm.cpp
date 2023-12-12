@@ -120,6 +120,7 @@ DisplayError HWPeripheralDRM::Deinit() {
   Sys::close_(right_field_fds_.r_fd);
   Sys::close_(right_field_fds_.g_fd);
   Sys::close_(right_field_fds_.b_fd);
+  Sys::close_(right_field_fds_.led_staus_fd);
   Sys::close_(left_panel_shifts_.l_fd);
   Sys::close_(left_panel_shifts_.t_fd);
   Sys::close_(left_panel_shifts_.r_fd);
@@ -128,6 +129,8 @@ DisplayError HWPeripheralDRM::Deinit() {
   Sys::close_(right_panel_shifts_.t_fd);
   Sys::close_(right_panel_shifts_.r_fd);
   Sys::close_(right_panel_shifts_.b_fd);
+  left_field_fds_ = right_field_fds_ = FieldFd();
+  left_panel_shifts_ = right_panel_shifts_ = PanelShiftFd();
 
   return HWDeviceDRM::Deinit();
 }
@@ -1024,6 +1027,38 @@ DisplayError HWPeripheralDRM::GetQsyncFps(uint32_t *qsync_fps) {
   }
 
   return kErrorNotSupported;
+}
+
+DisplayError HWPeripheralDRM::GetIllumination(uint32_t eye, IlluminationConfig *config) {
+  DTRACE_SCOPED();
+  std::string led_path = (eye == 0) ? kPathLeftEyeIllumination : kPathRightEyeIllumination;
+  std::string red_led_node = led_path + "red_led";
+  std::string green_led_node = led_path + "green_led";
+  std::string blue_led_node = led_path + "blue_led";
+  int32_t &r_fd = (eye == 0) ? left_field_fds_.r_fd : right_field_fds_.r_fd;
+  int32_t &g_fd = (eye == 0) ? left_field_fds_.g_fd : right_field_fds_.g_fd;
+  int32_t &b_fd = (eye == 0) ? left_field_fds_.b_fd : right_field_fds_.b_fd;
+
+  uint32_t data;
+  DisplayError error = ReadFromNode(red_led_node, &r_fd, &data);
+  if (error != kErrorNone) {
+    return error;
+  }
+  config->r_value = data;
+
+  error = ReadFromNode(green_led_node, &g_fd, &data);
+  if (error != kErrorNone) {
+    return error;
+  }
+  config->g_value = data;
+
+  error = ReadFromNode(blue_led_node, &b_fd, &data);
+  if (error != kErrorNone) {
+    return error;
+  }
+  config->b_value = data;
+
+  return kErrorNone;
 }
 
 DisplayError HWPeripheralDRM::SetIllumination(uint32_t eye, const IlluminationConfig &config) {
