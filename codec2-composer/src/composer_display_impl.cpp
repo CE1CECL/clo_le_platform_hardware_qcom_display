@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
-*/
+ */
 
 #include <utils/rect.h>
 #include <vector>
@@ -375,9 +375,8 @@ int DisplayComposerImpl::UpdateSolidFillROI(const uint32_t &eye_index, const Lay
       DLOGE("ROI left and right should be multiple of %d", display_info_.num_fsc_fields);
       return -1;
     }
-
-    *out_roi = in_roi;
   }
+  *out_roi = in_roi;
 
   if (eye_index == kEyeRight) {
     out_roi->left += eye_width;
@@ -392,21 +391,10 @@ int DisplayComposerImpl::UpdateSolidFillROI(const uint32_t &eye_index, const Lay
 int DisplayComposerImpl::ProgramSolidFillContent(const uint32_t &eye_index, const uint32_t &color,
                                                  const LayerRect &solidfill_roi) {
   std::lock_guard<std::mutex> lock(disp_hal_mtx_);
-  if (!display_info_.fsc_panel) {
-    DLOGE("Solid Fill Feature not supported");
-    return -1;
-  }
 
   if (!valid_layer_stack_) {
     DLOGE("Layerstack is not valid");
     return -1;
-  }
-
-  for (auto layer : layer_stack_.layers) {
-    if (layer->flags.solid_fill) {
-      DLOGE("SolidFill layer already present");
-      return -1;
-    }
   }
 
   int ret = AddSolidFillToLayerStack(eye_index, color, solidfill_roi);
@@ -421,10 +409,6 @@ int DisplayComposerImpl::ProgramSolidFillContent(const uint32_t &eye_index, cons
 
 int DisplayComposerImpl::RemoveSolidFillContent() {
   std::lock_guard<std::mutex> lock(disp_hal_mtx_);
-  if (!display_info_.fsc_panel) {
-    DLOGE("Solid Fill Feature not supported");
-    return -1;
-  }
 
   if (!valid_layer_stack_) {
     DLOGE("Layerstack is not valid");
