@@ -30,7 +30,7 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 /*
  * Changes from Qualcomm Innovation Center are provided under the following license:
  *
- * Copyright (c) 2022 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2022-2023 Qualcomm Innovation Center, Inc. All rights reserved.
  *
  * Redistribution and use in source and binary forms, with or without
  * modification, are permitted (subject to the limitations in the
@@ -132,6 +132,7 @@ class HWPeripheralDRM : public HWDeviceDRM, public PanelFeaturePropertyIntf {
   virtual DisplayError EnableSelfRefresh();
   virtual DisplayError SetAlternateDisplayConfig(uint32_t *alt_config);
   virtual DisplayError SetIllumination(uint32_t eye, const IlluminationConfig &config);
+  virtual DisplayError GetIllumination(uint32_t eye, IlluminationConfig *config);
   virtual DisplayError SetPixelShift(uint32_t eye, const PixelShiftConfig &config);
   virtual DisplayError IsLedDriverUp(bool *is_led_driver_up);
 

@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
-*/
+ */
 
 #include <composer_display_impl.h>
 #include <frame_capture_intf.h>
@@ -232,7 +232,7 @@ int DisplayDbusHandler::ParseSolidFillArg(const std::vector<char *> &input_data,
     return -1;
   }
 
-  *solidfill_color = (0xff << 24) | (red << 16) | (green << 16) | blue;
+  *solidfill_color = (0xff << 24) | (red << 16) | (green << 8) | blue;
 
   if (input_data.size() == kSolidFillCommandLength + kROILength) {
     solidfill_roi->left = atoi(input_data[i++]);

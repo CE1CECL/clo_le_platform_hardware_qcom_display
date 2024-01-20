@@ -1,7 +1,7 @@
 /*
- * Copyright (c) 2023 Qualcomm Innovation Center, Inc. All rights reserved.
+ * Copyright (c) 2023-2024 Qualcomm Innovation Center, Inc. All rights reserved.
  * SPDX-License-Identifier: BSD-3-Clause-Clear
-*/
+ */
 
 #include <utils/rect.h>
 #include <vector>
@@ -375,9 +375,8 @@ int DisplayComposerImpl::UpdateSolidFillROI(const uint32_t &eye_index, const Lay
       DLOGE("ROI left and right should be multiple of %d", display_info_.num_fsc_fields);
       return -1;
     }
-
-    *out_roi = in_roi;
   }
+  *out_roi = in_roi;
 
   if (eye_index == kEyeRight) {
     out_roi->left += eye_width;
@@ -392,21 +391,10 @@ int DisplayComposerImpl::UpdateSolidFillROI(const uint32_t &eye_index, const Lay
 int DisplayComposerImpl::ProgramSolidFillContent(const uint32_t &eye_index, const uint32_t &color,
                                                  const LayerRect &solidfill_roi) {
   std::lock_guard<std::mutex> lock(disp_hal_mtx_);
-  if (!display_info_.fsc_panel) {
-    DLOGE("Solid Fill Feature not supported");
-    return -1;
-  }
 
   if (!valid_layer_stack_) {
     DLOGE("Layerstack is not valid");
     return -1;
-  }
-
-  for (auto layer : layer_stack_.layers) {
-    if (layer->flags.solid_fill) {
-      DLOGE("SolidFill layer already present");
-      return -1;
-    }
   }
 
   int ret = AddSolidFillToLayerStack(eye_index, color, solidfill_roi);
@@ -421,10 +409,6 @@ int DisplayComposerImpl::ProgramSolidFillContent(const uint32_t &eye_index, cons
 
 int DisplayComposerImpl::RemoveSolidFillContent() {
   std::lock_guard<std::mutex> lock(disp_hal_mtx_);
-  if (!display_info_.fsc_panel) {
-    DLOGE("Solid Fill Feature not supported");
-    return -1;
-  }
 
   if (!valid_layer_stack_) {
     DLOGE("Layerstack is not valid");
@@ -587,6 +571,42 @@ int DisplayComposerImpl::SetIllumination(const IlluminationParams &config) {
     DLOGE("SetIllumination failed. Error = %d", error);
     return -1;
   }
+
+  LOG_EXIT();
+  return 0;
+}
+
+int DisplayComposerImpl::GetIllumination(IlluminationInfo *config) {
+  LOG_ENTRY();
+  std::lock_guard<std::mutex> lock(disp_hal_mtx_);
+  CHECK_DISP_INTF_INST();
+
+  IlluminationConfig left_eye, right_eye;
+  DisplayError error = display_intf_->GetIllumination(kEyeLeft, &left_eye);
+  if (error != kErrorNone) {
+    DLOGE("GetIllumination failed for left eye. Error = %d", error);
+    return -1;
+  }
+  config->left_eye.eye_index = kEyeLeft;
+  config->left_eye.r_value = left_eye.r_value;
+  config->left_eye.g_value = left_eye.g_value;
+  config->left_eye.b_value = left_eye.b_value;
+
+  error = display_intf_->GetIllumination(kEyeRight, &right_eye);
+  if (error != kErrorNone) {
+    DLOGE("GetIllumination failed for right eye. Error = %d", error);
+    return -1;
+  }
+  config->right_eye.eye_index = kEyeRight;
+  config->right_eye.r_value = right_eye.r_value;
+  config->right_eye.g_value = right_eye.g_value;
+  config->right_eye.b_value = right_eye.b_value;
+
+  DLOGI_IF(kTagDisplay,"DisplayIllumnation: Eye:%d Illumination [R G B]:[%d %d %d] "
+           "Eye:%d Illumination [R G B]:[%d %d %d]",config->left_eye.eye_index,
+           config->left_eye.r_value, config->left_eye.g_value, config->left_eye.b_value,
+           config->right_eye.eye_index, config->right_eye.r_value,config->right_eye.g_value,
+           config->right_eye.b_value);
 
   LOG_EXIT();
   return 0;
