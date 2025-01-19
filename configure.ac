@@ -16,7 +16,7 @@ AM_MAINTAINER_MODE
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_MACRO_DIR([m4])
 AC_SUBST([COMMON_CFLAGS], [-Wall -Werror -Wno-sign-conversion -Wconversion -DDEBUG_CALC_FPS])
-AC_SUBST([AM_CPPFLAGS], [--std=c++11])
+AC_SUBST([AM_CPPFLAGS], [--std=c++17])
 
 PKG_CHECK_MODULES([PROTOBUF], [protobuf])
 AC_SUBST([PROTOBUF_CFLAGS])
@@ -87,13 +87,16 @@ AC_SUBST([CFLAGS])
 AC_SUBST([CC])
 AC_CONFIG_FILES([ \
         Makefile \
-        qdcm-grpc/Makefile \
-        qdcm-grpc/proto/Makefile \
-        libdebug/Makefile \
-        libdrmutils/Makefile \
-        sde-drm/Makefile \
-        sdm/libs/utils/Makefile \
-        sdm/libs/dal/Makefile \
-        sdm/libs/core/Makefile
         ])
+AC_CONFIG_SUBDIRS([ \
+         libdebug \
+         libdrmutils \
+         sde-drm \
+         sdm/libs/utils \
+         sdm/libs/dal \
+         sdm/libs/core \
+         qdcm-grpc \
+         qdcm-grpc/proto \
+         ])
+
 AC_OUTPUT
