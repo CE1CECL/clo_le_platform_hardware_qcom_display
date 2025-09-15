@@ -208,12 +208,13 @@ case "$target" in
     ;;
     "parrot")
     case "$soc_hwid" in
-        537 | 583 | 613 | 631 | 633 | 634 | 638 | 663)
+        537 | 583 | 613 | 631 | 633 | 634 | 638 | 663 | 713 | 714 | 715)
         # Set property for Parrot
         # SOC ID for Gaming SKU with Modem is 633
         # SOC ID for Gaming SKU without Modem is 634
         # SOC ID for SM7435 P is 638
         # SOC ID for Parrot PRO is 663
+        # SOC ID for Parrot Lite id 715
         setprop vendor.gralloc.use_dma_buf_heaps 1
         setprop vendor.display.enable_posted_start_dyn 2
         setprop vendor.display.enable_allow_idle_fallback 1
@@ -236,12 +237,14 @@ case "$target" in
             setprop vendor.display.enable_latch_media_content 1
         fi
         ;;
-        568|602|653|654)
+        568|602|653|654|581|582)
         # Set property for Ravelin
         # SOC ID for Ravelin is 568
         # SOC ID for Ravelin APQ is 602
         # SOC ID for SG_RAVELIN is 653
-        # SOC ID for SG_RAVELINP is 654
+        # SOC ID for SG_RAVELIN is 653
+        # SOC ID for Ravelin_iot is 581
+        # SOC ID for Ravelin_iot is 582
         setprop vendor.gralloc.use_dma_buf_heaps 1
         setprop vendor.display.enable_posted_start_dyn 2
         setprop vendor.display.enable_allow_idle_fallback 1

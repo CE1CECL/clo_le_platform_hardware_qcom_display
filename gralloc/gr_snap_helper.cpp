@@ -224,7 +224,6 @@ int GrallocSnapHelper::Import(native_handle_t *gr_hnd) {
         return SnapError::NONE;
       } else {
         ALOGE("%s: Failed to import via SnapAlloc. Error code: %d", __FUNCTION__, status);
-        snap_handle_delete(handle);
         return status;
       }
     } else {
@@ -2928,6 +2927,9 @@ SnapError GrallocSnapHelper::GetSnapDescriptor(gralloc::BufferDescriptor gr_desc
     ALOGD_IF(enable_logs_, "GetSnapDescriptor name from gralloc descriptor %s snap_desc %s",
              gr_desc.GetName().c_str(), snap_desc.name);
   }
+  if (!snapallocator_->IsFormatSupportedByGPU(snap_desc)) {
+     return SnapError::UNSUPPORTED;
+  }
   return SnapError::NONE;
 }
 
@@ -3192,7 +3194,6 @@ int GrallocSnapHelperLegacy::Import(native_handle_t *gr_hnd) {
         return SnapError::NONE;
       } else {
         ALOGE("%s: Failed to import via SnapAlloc. Error code: %d", __FUNCTION__, status);
-        snap_handle_delete(handle);
         return status;
       }
     } else {
